@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    overflow-x: hidden;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  }
+
+  button,
+  a,
+  label {
+    touch-action: manipulation;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display), system-ui, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+/* Fundo rosa pastel inspirado no single FRI(END)S do V */
+.friends-bg {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.88) 0%, transparent 45%),
+    radial-gradient(circle at 88% 18%, rgba(249, 168, 212, 0.58) 0%, transparent 48%),
+    radial-gradient(circle at 50% 92%, rgba(244, 114, 182, 0.36) 0%, transparent 52%),
+    linear-gradient(180deg, #fce4ec 0%, #f8bbd0 48%, #fdebf2 100%);
+}
+
+/* Barra listrada vinho + rosa FRI(END)S */
+.friends-stripes {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    #881347,
+    #881347 10px,
+    #db2777 10px,
+    #db2777 20px
+  );
+}
+
+.friends-card {
+  background: rgba(255, 252, 253, 0.96);
+  border: 1px solid rgba(244, 114, 182, 0.28);
+  box-shadow: 0 14px 36px -14px rgba(136, 19, 71, 0.18);
+}
+
+.pb-nav-safe {
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+}
+
+.bottom-safe {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pb-sheet-safe {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}

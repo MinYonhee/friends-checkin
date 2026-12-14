@@ -1,0 +1,1225 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  Bell,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  ExternalLink,
+  Flame,
+  Home,
+  LogOut,
+  Moon,
+  Radio,
+  Shield,
+  Star,
+  Sun,
+  Trophy,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
+import { compressPrint } from '@/lib/compressPrint';
+
+type Tab = 'inicio' | 'checkin' | 'ranking' | 'team' | 'perfil';
+
+type CheckinRow = {
+  id: string;
+  checkin_date: string;
+  period: 'diurna' | 'noturna' | 'dinamica';
+  prints_count: number;
+  accounts_used: number;
+  sent_official_form: boolean;
+  validation_status: 'pending' | 'approved' | 'rejected';
+};
+
+type DashboardData = {
+  authenticated: boolean;
+  mockMode?: boolean;
+  today: string;
+  yesterday: string;
+  member: {
+    id: string;
+    handle_x: string;
+    nickname: string;
+    role: 'member' | 'admin';
+    has_stationhead: boolean;
+    accounts_count: number;
+  };
+  meStats: {
+    days_complete: number;
+    days_active: number;
+    streak: number;
+    sininhos: number;
+  };
+  config: {
+    playlist_diurna_url: string;
+    playlist_noturna_url: string;
+    playlists_updated_at: string | null;
+    official_form_url: string;
+    score_friends: number;
+    score_slow_dancing: number;
+    score_updated_at: string | null;
+    dynamic_active: boolean;
+    dynamic_title: string;
+    dynamic_url: string;
+    dynamic_goal: number;
+  };
+  myCheckins: CheckinRow[];
+  teamSummary: {
+    registered: number;
+    capacity: number;
+    activeToday: number;
+    diurnaToday: number;
+    noturnaRecent: number;
+    totalRegisteredAccounts: number;
+    accountsActiveToday: number;
+    stationheadReady: number;
+    dynamicPrintsCount: number;
+  };
+  ranking: Array<{
+    id: string;
+    handle_x: string;
+    nickname: string;
+    has_stationhead: boolean;
+    accounts_count: number;
+    active_today: boolean;
+    days_complete: number;
+    days_active: number;
+    streak: number;
+    sininhos: number;
+  }>;
+};
+
+const LEVELS = [
+  { name: 'Ouvinte', days: 0 },
+  { name: 'Fã Ativo', days: 4 },
+  { name: 'Cupido do Stream', days: 8 },
+  { name: 'Soulmate FRI(END)S', days: 12 },
+  { name: 'Lenda Rosa', days: 16 },
+];
+
+function formatBrDateTime(iso?: string | null) {
+  if (!iso) return null;
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return null;
+  }
+}
+
+function formatDayMonth(dateStr: string) {
+  const [, m, d] = dateStr.split('-');
+  return `${d}/${m}`;
+}
+
+export default function TeamFriendsApp() {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<Tab>('checkin');
+  const [rankSort, setRankSort] = useState<'days' | 'streak' | 'sininhos'>('days');
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [handleInput, setHandleInput] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [nickInput, setNickInput] = useState('');
+  const [accountsInput, setAccountsInput] = useState('1');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const [modalDay, setModalDay] = useState<string | null>(null);
+  const [period, setPeriod] = useState<'diurna' | 'noturna' | 'dinamica'>('diurna');
+  const [printsCount, setPrintsCount] = useState('1');
+  const [accountsUsed, setAccountsUsed] = useState('1');
+  const [sentOfficial, setSentOfficial] = useState(true);
+  const [printFile, setPrintFile] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [profNick, setProfNick] = useState('');
+  const [profSH, setProfSH] = useState(false);
+  const [profAccounts, setProfAccounts] = useState('1');
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  async function loadDashboard() {
+    const res = await fetch('/api/dashboard', { cache: 'no-store' });
+    const json = await res.json();
+    if (json.authenticated) {
+      setData(json);
+      setProfNick(json.member.nickname);
+      setProfSH(json.member.has_stationhead);
+      setProfAccounts(String(json.member.accounts_count || 1));
+    } else {
+      setData(null);
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    loadDashboard();
+  }, []);
+
+  async function handleAuth(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthError('');
+    setAuthBusy(true);
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        handle_x: handleInput,
+        pin: pinInput,
+        nickname: nickInput,
+        accounts_count: Number(accountsInput) || 1,
+      }),
+    });
+    const json = await res.json();
+    setAuthBusy(false);
+    if (!res.ok) {
+      setAuthError(json.error || 'Erro ao entrar.');
+      return;
+    }
+    await loadDashboard();
+    notify('Bem-vinda(o) ao TEAM FRI(END)S 🩷');
+  }
+
+  function openDayModal(dateStr: string, presetPeriod?: 'diurna' | 'noturna' | 'dinamica') {
+    setModalDay(dateStr);
+    setPeriod(presetPeriod ?? 'diurna');
+    setPrintsCount('1');
+    setAccountsUsed(String(data?.member.accounts_count || 1));
+    setSentOfficial(true);
+    setPrintFile(null);
+  }
+
+  async function handleSaveCheckin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!modalDay) return;
+    setSubmitting(true);
+
+    try {
+      const fd = new FormData();
+      fd.append('checkin_date', modalDay);
+      fd.append('period', period);
+      fd.append('prints_count', printsCount || '1');
+      fd.append('accounts_used', accountsUsed || '1');
+      fd.append('sent_official_form', String(sentOfficial));
+
+      if (printFile) {
+        const compressed = await compressPrint(printFile);
+        fd.append('file', compressed, 'print.webp');
+      }
+
+      const res = await fetch('/api/checkins', { method: 'POST', body: fd });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao enviar');
+
+      setModalDay(null);
+      await loadDashboard();
+      notify(
+        printFile ? 'Print comprimido e enviado para conferência 🩷' : 'Check-in registrado 🩷'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erro ao salvar check-in');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch('/api/auth', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nickname: profNick,
+        has_stationhead: profSH,
+        accounts_count: Number(profAccounts) || 1,
+      }),
+    });
+    if (res.ok) {
+      await loadDashboard();
+      notify('Perfil atualizado 🩷');
+    }
+  }
+
+  async function handleLogout() {
+    await fetch('/api/auth', { method: 'DELETE' });
+    setData(null);
+  }
+
+  function copyWhatsAppSummary() {
+    if (!data) return;
+    const { teamSummary, config } = data;
+    const scoreTime = formatBrDateTime(config.score_updated_at);
+    const lines = [
+      `🩷 *RESUMO TEAM FRI(END)S* (${formatDayMonth(data.today)})`,
+      `📊 Placar de referência: FRI(END)S ${config.score_friends} x ${config.score_slow_dancing} Slow Dancing${scoreTime ? ` (atualizado ${scoreTime})` : ''}`,
+      `✅ Ativos hoje: *${teamSummary.activeToday}/${teamSummary.capacity}* (${teamSummary.accountsActiveToday} contas rodando)`,
+      `☀️ Diurna hoje: *${teamSummary.diurnaToday}* | 🌙 Noturna: *${teamSummary.noturnaRecent}*`,
+      `🎧 Prontos na Stationhead: *${teamSummary.stationheadReady}*`,
+      config.dynamic_active
+        ? `🚨 *DINÂMICA ON:* ${teamSummary.dynamicPrintsCount}/${config.dynamic_goal} prints enviados!`
+        : null,
+      `🎀 Quem ainda não subiu o print, bora garantir o check-in! #TEAMFRIENDS`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    navigator.clipboard.writeText(lines);
+    notify('Resumo copiado para colar no WhatsApp/Telegram 📋');
+  }
+
+  // Calcula automaticamente Parcial (1/2), Completo (2/2) ou Dinâmica por dia
+  const dayStatusMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        hasDiurna: boolean;
+        hasNoturna: boolean;
+        hasDinamica: boolean;
+        status: 'completo' | 'parcial' | 'dinamica';
+      }
+    >();
+    if (!data) return map;
+
+    for (const c of data.myCheckins) {
+      const prev = map.get(c.checkin_date) ?? {
+        hasDiurna: false,
+        hasNoturna: false,
+        hasDinamica: false,
+        status: 'dinamica' as const,
+      };
+      if (c.period === 'diurna') prev.hasDiurna = true;
+      if (c.period === 'noturna') prev.hasNoturna = true;
+      if (c.period === 'dinamica') prev.hasDinamica = true;
+
+      prev.status =
+        prev.hasDiurna && prev.hasNoturna
+          ? 'completo'
+          : prev.hasDiurna || prev.hasNoturna
+            ? 'parcial'
+            : 'dinamica';
+
+      map.set(c.checkin_date, prev);
+    }
+    return map;
+  }, [data]);
+
+  const sortedRanking = useMemo(() => {
+    if (!data) return [];
+    return [...data.ranking].sort((a, b) => {
+      if (rankSort === 'streak')
+        return b.streak - a.streak || b.days_complete - a.days_complete;
+      if (rankSort === 'sininhos')
+        return b.sininhos - a.sininhos || b.days_complete - a.days_complete;
+      return b.days_complete - a.days_complete || b.streak - a.streak;
+    });
+  }, [data, rankSort]);
+
+  if (loading) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center px-6">
+        <div className="text-center space-y-2">
+          <p className="font-display text-3xl font-extrabold text-[#881347]">
+            FRI<span className="text-[#DB2777]">(END)</span>S
+          </p>
+          <p className="text-sm text-[#9D174D]/80">Carregando controle do time...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <main className="min-h-dvh flex items-center justify-center p-4">
+        <div className="friends-card w-full max-w-md rounded-[28px] p-6 sm:p-7 space-y-6">
+          <div className="text-center space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-3 py-1 text-xs font-bold text-[#9D174D]">
+              🩷 TEAM FRI(END)S • 110 MEMBROS
+            </span>
+            <h1 className="font-display text-4xl font-extrabold text-[#5B1032]">
+              FRI<span className="text-[#DB2777]">(END)</span>S
+            </h1>
+            <p className="text-sm leading-relaxed text-[#7A284B]">
+              Entre com seu @ do X e crie (ou digite) um PIN de 4 números para salvar seus check-ins.
+            </p>
+          </div>
+
+          <form onSubmit={handleAuth} className="space-y-4">
+            <div>
+              <label className="text-xs font-bold uppercase tracking-wider text-[#881347]">
+                Seu @ no X (Twitter)
+              </label>
+              <input
+                type="text"
+                autoCapitalize="none"
+                autoCorrect="off"
+                required
+                placeholder="@seuuser"
+                value={handleInput}
+                onChange={(e) => setHandleInput(e.target.value)}
+                className="mt-1.5 w-full min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base outline-none focus:border-[#DB2777]"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold uppercase tracking-wider text-[#881347]">
+                PIN de 4 números
+              </label>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                required
+                placeholder="Ex: 1230"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                className="mt-1.5 w-full min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base tracking-[0.4em] outline-none focus:border-[#DB2777]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-[#881347]">
+                  Apelido (1º acesso)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Como te chamam"
+                  value={nickInput}
+                  onChange={(e) => setNickInput(e.target.value)}
+                  className="mt-1.5 w-full min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base outline-none focus:border-[#DB2777]"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-[#881347]">
+                  Quantas contas usa?
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={20}
+                  value={accountsInput}
+                  onChange={(e) => setAccountsInput(e.target.value)}
+                  className="mt-1.5 w-full min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base outline-none focus:border-[#DB2777]"
+                />
+              </div>
+            </div>
+
+            {authError && (
+              <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                {authError}
+              </p>
+            )}
+
+            <button
+              disabled={authBusy}
+              className="w-full min-h-[50px] rounded-2xl bg-[#5B1032] py-3.5 text-sm font-bold text-white shadow-lg shadow-pink-900/20 active:scale-[0.99] hover:bg-[#7A1644] transition disabled:opacity-50"
+            >
+              {authBusy ? 'Entrando...' : 'Entrar no TEAM FRI(END)S 🩷'}
+            </button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
+  const daysComplete = data.meStats?.days_complete ?? 0;
+  const nextLevel = LEVELS.find((l) => l.days > daysComplete) ?? LEVELS[LEVELS.length - 1];
+  const levelPct = Math.min(100, Math.round((daysComplete / Math.max(1, nextLevel.days)) * 100));
+
+  const scoreUpdatedLabel = formatBrDateTime(data.config.score_updated_at);
+  const playlistsUpdatedLabel = formatBrDateTime(data.config.playlists_updated_at);
+  const decDays = Array.from({ length: 31 }, (_, i) => i + 1);
+  const modalDayInfo = modalDay ? dayStatusMap.get(modalDay) : undefined;
+
+  return (
+    <div className="min-h-dvh pb-nav-safe px-3 pt-3 sm:pt-5 max-w-md mx-auto">
+      {toast && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm text-center rounded-2xl bg-[#5B1032] px-4 py-3 text-xs font-semibold text-pink-50 shadow-xl">
+          {toast}
+        </div>
+      )}
+
+      {data.mockMode && (
+        <div className="mb-2.5 rounded-2xl bg-white/85 border border-pink-200 px-3 py-2 text-[11px] font-semibold text-[#881347] text-center">
+          🧪 Modo de teste local (dados salvos em memória)
+        </div>
+      )}
+
+      {/* Banner de emergência: Dinâmica Surpresa */}
+      {data.config.dynamic_active && (
+        <div className="mb-3 rounded-[24px] bg-gradient-to-r from-[#881347] via-[#BE185D] to-[#DB2777] p-4 text-white shadow-lg">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-pink-100">
+                <Radio className="w-3.5 h-3.5 animate-pulse shrink-0" /> Dinâmica Surpresa Ativa
+              </p>
+              <h2 className="font-display text-lg font-bold leading-snug mt-0.5 break-words">
+                {data.config.dynamic_title}
+              </h2>
+            </div>
+            <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-1 text-xs font-bold tabular-nums">
+              {data.teamSummary.dynamicPrintsCount}/{data.config.dynamic_goal}
+            </span>
+          </div>
+
+          <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-white/25">
+            <div
+              className="h-full rounded-full bg-pink-200 transition-all"
+              style={{
+                width: `${Math.min(
+                  100,
+                  Math.round(
+                    (data.teamSummary.dynamicPrintsCount / Math.max(1, data.config.dynamic_goal)) *
+                      100
+                  )
+                )}%`,
+              }}
+            />
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {data.config.dynamic_url && (
+              <a
+                href={data.config.dynamic_url}
+                target="_blank"
+                rel="noreferrer"
+                className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-semibold active:scale-[0.98]"
+              >
+                Abrir Stationhead <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+            <button
+              onClick={() => openDayModal(data.today, 'dinamica')}
+              className="min-h-[42px] rounded-xl bg-white px-3 py-2 text-xs font-bold text-[#881347] active:scale-[0.98]"
+            >
+              + Subir Print Dinâmica
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Card principal */}
+      <main className="friends-card rounded-[28px] sm:rounded-[32px] p-4 sm:p-6">
+        {/* ABA 1: INÍCIO */}
+        {tab === 'inicio' && (
+          <div className="space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[#DB2777]">
+                  TEAM FRI(END)S
+                </p>
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032] truncate">
+                  Oi, {data.member.nickname} 🩷
+                </h1>
+              </div>
+              {data.member.role === 'admin' && (
+                <Link
+                  href="/admin"
+                  className="shrink-0 inline-flex items-center gap-1 rounded-full bg-pink-100 px-3.5 py-2 text-xs font-bold text-[#881347] active:scale-95"
+                >
+                  <Shield className="w-3.5 h-3.5" /> Admin
+                </Link>
+              )}
+            </div>
+
+            {/* Placar com aviso de atualização manual */}
+            <div className="rounded-2xl border border-pink-200/70 bg-pink-50/70 p-3.5 sm:p-4 space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#9D174D] text-center">
+                Placar Oficial de Referência
+              </p>
+              <div className="grid grid-cols-2 gap-2.5 text-center">
+                <div className="rounded-xl bg-white p-3 border border-pink-200">
+                  <p className="text-xs font-bold text-[#DB2777]">FRI(END)S</p>
+                  <p className="font-display text-3xl font-extrabold text-[#5B1032] tabular-nums">
+                    {data.config.score_friends}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/75 p-3 border border-pink-100">
+                  <p className="text-xs font-semibold text-neutral-500">Slow Dancing</p>
+                  <p className="font-display text-3xl font-extrabold text-neutral-600 tabular-nums">
+                    {data.config.score_slow_dancing}
+                  </p>
+                </div>
+              </div>
+              <p className="flex items-center justify-center gap-1 text-[11px] text-[#7A284B]/85 text-center leading-snug">
+                <Clock className="w-3 h-3 shrink-0" />
+                <span>
+                  Atualizado manualmente após a divulgação oficial
+                  {scoreUpdatedLabel ? ` • Última edição: ${scoreUpdatedLabel}` : ''}
+                </span>
+              </p>
+            </div>
+
+            {/* Participação do time hoje */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="text-[#5B1032]">Participação de hoje no time</span>
+                <span className="text-[#DB2777] tabular-nums">
+                  {data.teamSummary.activeToday} / {data.teamSummary.capacity}
+                </span>
+              </div>
+              <div className="h-3.5 w-full overflow-hidden rounded-full bg-pink-100">
+                <div
+                  className="friends-stripes h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((data.teamSummary.activeToday / data.teamSummary.capacity) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
+              <p className="text-[11px] font-medium text-[#9D174D]/80 tabular-nums">
+                {data.teamSummary.accountsActiveToday} contas ativas hoje •{' '}
+                {data.teamSummary.totalRegisteredAccounts} contas mapeadas no time
+              </p>
+            </div>
+
+            {/* Playlists Diurna e Noturna */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#881347]">
+                  Playlists do Dia
+                </p>
+                {playlistsUpdatedLabel && (
+                  <span className="text-[10px] font-medium text-[#9D174D]/75">
+                    Links de {playlistsUpdatedLabel}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {data.config.playlist_diurna_url ? (
+                  <a
+                    href={data.config.playlist_diurna_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-h-[76px] flex flex-col justify-center gap-1 rounded-2xl border border-pink-200 bg-rose-50/75 p-3.5 active:scale-[0.98] transition"
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#881347]">
+                      <Sun className="w-4 h-4 text-amber-500 shrink-0" /> Playlist Diurna
+                    </span>
+                    <span className="text-[11px] text-[#9D174D]/80">Abrir no Spotify ↗</span>
+                  </a>
+                ) : (
+                  <div className="min-h-[76px] flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-pink-200 bg-white/70 p-3.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#881347]/70">
+                      <Sun className="w-4 h-4 text-amber-400 shrink-0" /> Playlist Diurna
+                    </span>
+                    <span className="text-[11px] text-[#9D174D]/60">Aguardando link</span>
+                  </div>
+                )}
+
+                {data.config.playlist_noturna_url ? (
+                  <a
+                    href={data.config.playlist_noturna_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-h-[76px] flex flex-col justify-center gap-1 rounded-2xl border border-pink-200 bg-pink-50/90 p-3.5 active:scale-[0.98] transition"
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B1032]">
+                      <Moon className="w-4 h-4 text-[#DB2777] shrink-0" /> Playlist Noturna
+                    </span>
+                    <span className="text-[11px] text-[#9D174D]/80">Abrir no Spotify ↗</span>
+                  </a>
+                ) : (
+                  <div className="min-h-[76px] flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-pink-200 bg-white/70 p-3.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B1032]/70">
+                      <Moon className="w-4 h-4 text-pink-300 shrink-0" /> Playlist Noturna
+                    </span>
+                    <span className="text-[11px] text-[#9D174D]/60">Aguardando link</span>
+                  </div>
+                )}
+              </div>
+
+              {data.config.official_form_url && (
+                <a
+                  href={data.config.official_form_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="min-h-[48px] flex items-center justify-between rounded-2xl border border-[#DB2777]/30 bg-white px-4 py-3 text-xs font-bold text-[#881347] active:scale-[0.99]"
+                >
+                  <span>📌 Abrir Formulário Oficial do Dia</span>
+                  <ExternalLink className="w-4 h-4 shrink-0" />
+                </a>
+              )}
+
+              <button
+                onClick={() => openDayModal(data.today, 'diurna')}
+                className="w-full min-h-[50px] rounded-2xl bg-[#5B1032] py-3.5 text-sm font-bold text-white shadow-md active:scale-[0.99] transition"
+              >
+                Enviar comprovante / check-in 🩷
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ABA 2: CHECK-IN ("Meus dias") */}
+        {tab === 'checkin' && (
+          <div className="space-y-5">
+            <div className="flex items-baseline justify-between gap-2">
+              <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#5B1032]">
+                Meus dias
+              </h1>
+              <span className="font-display text-xs font-extrabold tracking-wide text-[#DB2777]">
+                FRI(END)S
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 divide-x divide-pink-200/80 rounded-2xl border border-pink-200/90 bg-white py-3.5 text-center">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/75">
+                  Dias de Streak
+                </p>
+                <p className="font-display mt-1 text-2xl font-extrabold text-[#5B1032] tabular-nums">
+                  {data.meStats?.streak ?? 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/75">
+                  Sininhos
+                </p>
+                <p className="font-display mt-1 text-2xl font-extrabold text-[#5B1032] tabular-nums">
+                  {data.meStats?.sininhos ?? 0}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <h2 className="font-display text-center text-lg sm:text-xl font-bold text-[#5B1032] mb-3">
+                Dezembro 2026
+              </h2>
+
+              <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-[11px] font-bold text-[#881347] mb-1.5">
+                {['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map((d, i) => (
+                  <span key={i}>{d}</span>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+                {/* 1º de dezembro de 2026 cai na Terça */}
+                <div />
+                {decDays.map((day) => {
+                  const dateStr = `2026-12-${String(day).padStart(2, '0')}`;
+                  const isActiveWindow = day >= 14 && day <= 29;
+                  const info = dayStatusMap.get(dateStr);
+                  const isToday = dateStr === data.today;
+
+                  if (!isActiveWindow) {
+                    return (
+                      <div
+                        key={day}
+                        className="aspect-square min-h-[38px] flex items-center justify-center text-xs tabular-nums text-pink-900/25"
+                      >
+                        {day}
+                      </div>
+                    );
+                  }
+
+                  const boxStyle =
+                    info?.status === 'completo'
+                      ? 'bg-emerald-50 border-emerald-500 text-[#5B1032]'
+                      : info?.status === 'parcial'
+                        ? 'bg-pink-50 border-pink-400 text-[#5B1032]'
+                        : info?.status === 'dinamica'
+                          ? 'bg-amber-50 border-amber-400 text-[#5B1032]'
+                          : 'bg-white border-pink-200/90 border-dashed text-[#881347]';
+
+                  return (
+                    <button
+                      key={day}
+                      onClick={() => openDayModal(dateStr)}
+                      className={`relative aspect-square min-h-[42px] rounded-xl sm:rounded-2xl border-2 flex flex-col items-center justify-center text-xs font-bold tabular-nums active:scale-95 transition ${boxStyle} ${
+                        isToday ? 'ring-2 ring-[#5B1032] ring-offset-1' : ''
+                      }`}
+                    >
+                      <span>{day}</span>
+                      {info?.status === 'completo' && (
+                        <Check className="w-3 h-3 text-emerald-600 stroke-[3]" />
+                      )}
+                      {info?.status === 'parcial' && (
+                        <span className="text-[9px] font-extrabold text-[#DB2777] leading-none">
+                          {info.hasDiurna ? '☀️' : '🌙'}
+                        </span>
+                      )}
+                      {info?.status === 'dinamica' && (
+                        <Bell className="w-3 h-3 text-amber-500" />
+                      )}
+                      {info?.hasDinamica && info.status !== 'dinamica' && (
+                        <span
+                          title="Teve dinâmica neste dia"
+                          className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-amber-400"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] font-medium text-[#7A284B]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded border-2 border-emerald-500 bg-emerald-50" />
+                  completo (diurna + noturna)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded border-2 border-pink-400 bg-pink-50" />
+                  parcial (1 playlist)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded border-2 border-amber-400 bg-amber-50" />
+                  só dinâmica
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded border-2 border-dashed border-pink-300 bg-white" />
+                  sem check-in
+                </span>
+              </div>
+            </div>
+
+            {/* Apenas a barra de Próximo Nível (participação geral já fica no Início) */}
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-bold text-[#5B1032]">
+                <span className="truncate">Próximo nível: {nextLevel.name}</span>
+                <span className="shrink-0 tabular-nums">
+                  {daysComplete}/{nextLevel.days}
+                </span>
+              </div>
+              <div className="h-4 w-full overflow-hidden rounded-full bg-pink-100">
+                <div
+                  className="friends-stripes h-full rounded-full transition-all"
+                  style={{ width: `${levelPct}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-[#9D174D]/75">
+                Conta os dias completos (Diurna + Noturna). Toque em qualquer dia acima para subir seu print.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ABA 3: RANKING (justo, sem depender de quantidade de contas) */}
+        {tab === 'ranking' && (
+          <div className="space-y-4">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032]">
+              Ranking FRI(END)S
+            </h1>
+
+            <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-pink-100/80 p-1 text-xs font-bold">
+              {(
+                [
+                  ['days', 'Completos'],
+                  ['streak', 'Streak'],
+                  ['sininhos', 'Sininhos'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  onClick={() => setRankSort(key)}
+                  className={`min-h-[38px] rounded-xl py-2 transition ${
+                    rankSort === key ? 'bg-[#5B1032] text-white shadow' : 'text-[#881347]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2 sm:max-h-[430px] sm:overflow-y-auto sm:pr-1">
+              {sortedRanking.map((m, idx) => (
+                <div
+                  key={m.id}
+                  className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-3 ${
+                    m.id === data.member.id
+                      ? 'border-[#DB2777] bg-pink-50'
+                      : 'border-pink-100 bg-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-7 text-center font-display text-base font-bold text-[#881347] shrink-0">
+                      {idx < 3 ? ['🥇', '🥈', '🥉'][idx] : `${idx + 1}º`}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[#5B1032]">{m.nickname}</p>
+                      <p className="truncate text-[11px] text-[#9D174D]/75">{m.handle_x}</p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 tabular-nums">
+                    <p className="text-sm font-extrabold text-[#DB2777]">
+                      {rankSort === 'days'
+                        ? `${m.days_complete} ${m.days_complete === 1 ? 'dia' : 'dias'}`
+                        : rankSort === 'streak'
+                          ? `${m.streak}d 🔥`
+                          : `${m.sininhos} 🔔`}
+                    </p>
+                    <p className="text-[10px] text-[#9D174D]/70">
+                      {m.days_active} {m.days_active === 1 ? 'dia ativo' : 'dias ativos'}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ABA 4: TEAM */}
+        {tab === 'team' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032]">
+                Nosso Time
+              </h1>
+              <span className="rounded-full bg-pink-100 px-3 py-1 text-xs font-bold text-[#881347] tabular-nums">
+                {data.teamSummary.registered}/110
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-2xl border border-pink-200 bg-rose-50/75 p-3">
+                <p className="font-bold text-[#5B1032]">☀️ Diurna hoje</p>
+                <p className="font-display text-xl font-extrabold text-[#DB2777] tabular-nums">
+                  {data.teamSummary.diurnaToday} pessoas
+                </p>
+              </div>
+              <div className="rounded-2xl border border-pink-200 bg-pink-50/85 p-3">
+                <p className="font-bold text-[#5B1032]">🌙 Noturna (ontem/hoje)</p>
+                <p className="font-display text-xl font-extrabold text-[#881347] tabular-nums">
+                  {data.teamSummary.noturnaRecent} pessoas
+                </p>
+              </div>
+              <div className="rounded-2xl border border-pink-100 bg-white p-3">
+                <p className="font-bold text-[#5B1032]">🎧 Stationhead</p>
+                <p className="font-display text-lg font-extrabold text-[#5B1032] tabular-nums">
+                  {data.teamSummary.stationheadReady} prontos
+                </p>
+              </div>
+              <div className="rounded-2xl border border-pink-100 bg-white p-3">
+                <p className="font-bold text-[#5B1032]">📱 Contas ativas hoje</p>
+                <p className="font-display text-lg font-extrabold text-[#DB2777] tabular-nums">
+                  {data.teamSummary.accountsActiveToday} / {data.teamSummary.totalRegisteredAccounts}
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={copyWhatsAppSummary}
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5B1032] px-4 py-3 text-xs font-bold text-white active:scale-[0.99]"
+            >
+              <Copy className="w-4 h-4 shrink-0" /> Copiar resumo pro WhatsApp/Telegram
+            </button>
+
+            <div className="space-y-2 sm:max-h-[300px] sm:overflow-y-auto sm:pr-1">
+              {data.ranking.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-pink-100 bg-white px-3 py-2.5 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#5B1032] truncate">
+                      {m.nickname}{' '}
+                      {m.has_stationhead && (
+                        <span className="ml-1 rounded bg-pink-100 px-1.5 py-0.5 text-[10px] text-[#9D174D]">
+                          SH
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[11px] text-[#9D174D]/70 truncate">
+                      {m.handle_x} • {m.accounts_count}{' '}
+                      {m.accounts_count === 1 ? 'conta' : 'contas'}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                      m.active_today
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-pink-100 text-[#9D174D]'
+                    }`}
+                  >
+                    {m.active_today ? 'On hoje' : 'Pendente'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ABA 5: PERFIL (enxuto) */}
+        {tab === 'perfil' && (
+          <form onSubmit={handleSaveProfile} className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032]">
+                Meu Perfil
+              </h1>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="min-h-[36px] inline-flex items-center gap-1 px-2 text-xs font-bold text-rose-600"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Sair
+              </button>
+            </div>
+
+            <p className="text-xs font-bold text-[#DB2777]">{data.member.handle_x}</p>
+
+            <div>
+              <label className="text-xs font-bold text-[#881347]">Apelido</label>
+              <input
+                value={profNick}
+                onChange={(e) => setProfNick(e.target.value)}
+                className="mt-1 w-full min-h-[46px] rounded-2xl border border-pink-200 px-3.5 py-2.5 text-base"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-[#881347]">Quantas contas você usa?</label>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={20}
+                value={profAccounts}
+                onChange={(e) => setProfAccounts(e.target.value)}
+                className="mt-1 w-full min-h-[46px] rounded-2xl border border-pink-200 px-3.5 py-2.5 text-base"
+              />
+            </div>
+
+            <label className="flex items-center gap-3 rounded-2xl border border-pink-200 bg-pink-50/70 p-3.5 text-xs font-semibold text-[#5B1032]">
+              <input
+                type="checkbox"
+                checked={profSH}
+                onChange={(e) => setProfSH(e.target.checked)}
+                className="h-5 w-5 accent-[#DB2777] shrink-0"
+              />
+              Tenho conta ativa na Stationhead para dinâmicas surpresa
+            </label>
+
+            <button className="w-full min-h-[48px] rounded-2xl bg-[#5B1032] py-3 text-sm font-bold text-white active:scale-[0.99]">
+              Salvar alterações
+            </button>
+
+            {data.member.role === 'admin' && (
+              <Link
+                href="/admin"
+                className="min-h-[46px] flex items-center justify-center w-full rounded-2xl border border-[#881347] py-2.5 text-xs font-bold text-[#881347]"
+              >
+                Abrir Painel da Coordenação (/admin)
+              </Link>
+            )}
+          </form>
+        )}
+      </main>
+
+      {/* Navegação inferior */}
+      <nav className="fixed bottom-safe left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-40 rounded-[28px] bg-[#5B1032] p-1.5 shadow-2xl shadow-pink-950/35">
+        <div className="grid grid-cols-5 gap-1">
+          {(
+            [
+              ['inicio', 'Início', Home],
+              ['checkin', 'Check-in', CheckCircle2],
+              ['ranking', 'Ranking', Trophy],
+              ['team', 'Team', Users],
+              ['perfil', 'Perfil', Star],
+            ] as const
+          ).map(([id, label, Icon]) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                onClick={() => setTab(id)}
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-[22px] py-1.5 text-[10px] sm:text-[11px] font-bold active:scale-95 transition ${
+                  active ? 'bg-[#FFF0F5] text-[#5B1032] shadow-sm' : 'text-pink-100/85'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Modal Bottom-Sheet de Check-in */}
+      {modalDay && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#3B0720]/55 p-0 sm:p-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleSaveCheckin}
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] bg-white px-5 pt-3 pb-sheet-safe sm:p-5 space-y-4 shadow-2xl border-t sm:border border-pink-200"
+          >
+            <div className="mx-auto h-1.5 w-12 rounded-full bg-pink-200 sm:hidden" />
+
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#DB2777]">
+                  Registrar comprovante
+                </p>
+                <h3 className="font-display text-2xl font-extrabold text-[#5B1032]">
+                  Dia {formatDayMonth(modalDay)}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalDay(null)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-pink-50 text-[#881347]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {modalDayInfo && (
+              <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                {modalDayInfo.hasDiurna && (
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
+                    ☀️ Diurna já enviada
+                  </span>
+                )}
+                {modalDayInfo.hasNoturna && (
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
+                    🌙 Noturna já enviada
+                  </span>
+                )}
+                {modalDayInfo.hasDinamica && (
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-800">
+                    🔔 Dinâmica registrada
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Apenas Diurna, Noturna ou Dinâmica */}
+            <div className="grid grid-cols-3 gap-1.5 text-xs font-bold">
+              {(
+                [
+                  ['diurna', '☀️ Diurna'],
+                  ['noturna', '🌙 Noturna'],
+                  ['dinamica', '🚨 Dinâmica'],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  type="button"
+                  key={k}
+                  onClick={() => setPeriod(k)}
+                  className={`min-h-[44px] rounded-xl border py-2 active:scale-95 transition ${
+                    period === k
+                      ? 'border-[#DB2777] bg-pink-100 text-[#5B1032]'
+                      : 'border-pink-100 text-[#9D174D]/75'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {/* Atalho rápido para a Noturna enviada na manhã seguinte */}
+            {period === 'noturna' && (
+              <div className="rounded-2xl border border-pink-200 bg-pink-50/70 p-3 space-y-2">
+                <p className="text-[11px] font-semibold text-[#7A284B]">
+                  A noturna rodou ontem à noite? Escolha para qual dia contar:
+                </p>
+                <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setModalDay(data.yesterday)}
+                    className={`min-h-[38px] rounded-xl border py-1.5 ${
+                      modalDay === data.yesterday
+                        ? 'border-[#5B1032] bg-[#5B1032] text-white'
+                        : 'border-pink-200 bg-white text-[#881347]'
+                    }`}
+                  >
+                    Ontem ({formatDayMonth(data.yesterday)})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalDay(data.today)}
+                    className={`min-h-[38px] rounded-xl border py-1.5 ${
+                      modalDay === data.today
+                        ? 'border-[#5B1032] bg-[#5B1032] text-white'
+                        : 'border-pink-200 bg-white text-[#881347]'
+                    }`}
+                  >
+                    Hoje ({formatDayMonth(data.today)})
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-xs font-bold text-[#881347]">Qtd. Prints válidos</label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={50}
+                  value={printsCount}
+                  onChange={(e) => setPrintsCount(e.target.value)}
+                  className="mt-1 w-full min-h-[46px] rounded-xl border border-pink-200 px-3 py-2 text-base"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-[#881347]">Qtd. Contas usadas</label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={20}
+                  value={accountsUsed}
+                  onChange={(e) => setAccountsUsed(e.target.value)}
+                  className="mt-1 w-full min-h-[46px] rounded-xl border border-pink-200 px-3 py-2 text-base"
+                />
+              </div>
+            </div>
+
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-pink-300 bg-pink-50/50 p-4 text-center active:bg-pink-100/60">
+              <Upload className="w-5 h-5 text-[#DB2777]" />
+              <span className="text-xs font-bold text-[#5B1032] break-all">
+                {printFile ? printFile.name : 'Toque para anexar o print da galeria'}
+              </span>
+              <span className="text-[11px] text-[#9D174D]/70">
+                Comprimido automaticamente e apagado após conferência
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => setPrintFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+
+            <label className="flex items-center gap-2.5 text-xs font-semibold text-[#5B1032]">
+              <input
+                type="checkbox"
+                checked={sentOfficial}
+                onChange={(e) => setSentOfficial(e.target.checked)}
+                className="h-5 w-5 accent-[#DB2777] shrink-0"
+              />
+              Já enviei também no formulário oficial de hoje
+            </label>
+
+            <button
+              disabled={submitting}
+              className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5B1032] py-3.5 text-sm font-bold text-white active:scale-[0.99] disabled:opacity-50"
+            >
+              <Flame className="w-4 h-4" />
+              {submitting ? 'Comprimindo e salvando...' : 'Confirmar check-in 🩷'}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
