@@ -29,7 +29,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="pt-BR" className={`${bricolage.variable} ${dmSans.variable}`}>
-      <body className="font-sans antialiased text-[#4A0E2A] min-h-dvh overflow-x-hidden selection:bg-pink-200 selection:text-[#5B1032]">
+      <body className="font-sans antialiased text-[#4A0E2A] min-h-dvh w-full overflow-x-clip selection:bg-pink-200 selection:text-[#5B1032]">
         {/* Camada fixa dedicada para funcionar liso no Safari iOS e Chrome Android */}
         <div aria-hidden="true" className="fixed inset-0 -z-10 friends-bg pointer-events-none" />
         {children}

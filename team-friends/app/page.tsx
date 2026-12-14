@@ -331,7 +331,7 @@ export default function TeamFriendsApp() {
 
   if (loading) {
     return (
-      <div className="min-h-dvh flex items-center justify-center px-6">
+      <div className="min-h-dvh w-full flex items-center justify-center px-6">
         <div className="text-center space-y-2">
           <p className="font-display text-3xl font-extrabold text-[#881347]">
             FRI<span className="text-[#DB2777]">(END)</span>S
@@ -344,8 +344,8 @@ export default function TeamFriendsApp() {
 
   if (!data) {
     return (
-      <main className="min-h-dvh flex items-center justify-center p-4">
-        <div className="friends-card w-full max-w-md rounded-[28px] p-6 sm:p-7 space-y-6">
+      <main className="min-h-dvh w-full flex items-center justify-center p-4">
+        <div className="friends-card w-full max-w-md min-w-0 rounded-[28px] p-5 sm:p-7 space-y-6">
           <div className="text-center space-y-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-3 py-1 text-xs font-bold text-[#9D174D]">
               🩷 TEAM FRI(END)S • 110 MEMBROS
@@ -359,7 +359,7 @@ export default function TeamFriendsApp() {
           </div>
 
           <form onSubmit={handleAuth} className="space-y-4">
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-bold uppercase tracking-wider text-[#881347]">
                 Seu @ no X (Twitter)
               </label>
@@ -371,11 +371,11 @@ export default function TeamFriendsApp() {
                 placeholder="@seuuser"
                 value={handleInput}
                 onChange={(e) => setHandleInput(e.target.value)}
-                className="mt-1.5 w-full min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base outline-none focus:border-[#DB2777]"
+                className="mt-1.5 w-full min-w-0 min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base outline-none focus:border-[#DB2777]"
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-bold uppercase tracking-wider text-[#881347]">
                 PIN de 4 números
               </label>
@@ -387,12 +387,12 @@ export default function TeamFriendsApp() {
                 placeholder="Ex: 1230"
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                className="mt-1.5 w-full min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base tracking-[0.4em] outline-none focus:border-[#DB2777]"
+                className="mt-1.5 w-full min-w-0 min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base tracking-[0.4em] outline-none focus:border-[#DB2777]"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+              <div className="min-w-0">
                 <label className="text-xs font-bold uppercase tracking-wider text-[#881347]">
                   Apelido (1º acesso)
                 </label>
@@ -401,10 +401,10 @@ export default function TeamFriendsApp() {
                   placeholder="Como te chamam"
                   value={nickInput}
                   onChange={(e) => setNickInput(e.target.value)}
-                  className="mt-1.5 w-full min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base outline-none focus:border-[#DB2777]"
+                  className="mt-1.5 w-full min-w-0 min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base outline-none focus:border-[#DB2777]"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="text-xs font-bold uppercase tracking-wider text-[#881347]">
                   Quantas contas usa?
                 </label>
@@ -415,7 +415,7 @@ export default function TeamFriendsApp() {
                   max={20}
                   value={accountsInput}
                   onChange={(e) => setAccountsInput(e.target.value)}
-                  className="mt-1.5 w-full min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base outline-none focus:border-[#DB2777]"
+                  className="mt-1.5 w-full min-w-0 min-h-[48px] rounded-2xl border border-pink-200 bg-white px-4 py-3 text-base outline-none focus:border-[#DB2777]"
                 />
               </div>
             </div>
@@ -448,7 +448,7 @@ export default function TeamFriendsApp() {
   const modalDayInfo = modalDay ? dayStatusMap.get(modalDay) : undefined;
 
   return (
-    <div className="min-h-dvh pb-nav-safe px-3 pt-3 sm:pt-5 max-w-md mx-auto">
+    <div className="min-h-dvh w-full pb-nav-safe px-3 pt-3 sm:pt-5 max-w-md mx-auto">
       {toast && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm text-center rounded-2xl bg-[#5B1032] px-4 py-3 text-xs font-semibold text-pink-50 shadow-xl">
           {toast}
@@ -463,8 +463,8 @@ export default function TeamFriendsApp() {
 
       {/* Banner de emergência: Dinâmica Surpresa */}
       {data.config.dynamic_active && (
-        <div className="mb-3 rounded-[24px] bg-gradient-to-r from-[#881347] via-[#BE185D] to-[#DB2777] p-4 text-white shadow-lg">
-          <div className="flex items-start justify-between gap-2">
+        <div className="mb-3 w-full min-w-0 rounded-[24px] bg-gradient-to-r from-[#881347] via-[#BE185D] to-[#DB2777] p-4 text-white shadow-lg">
+          <div className="flex items-start justify-between gap-2 min-w-0">
             <div className="min-w-0">
               <p className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-pink-100">
                 <Radio className="w-3.5 h-3.5 animate-pulse shrink-0" /> Dinâmica Surpresa Ativa
@@ -501,7 +501,7 @@ export default function TeamFriendsApp() {
                 rel="noreferrer"
                 className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-semibold active:scale-[0.98]"
               >
-                Abrir Stationhead <ExternalLink className="w-3.5 h-3.5" />
+                Abrir Stationhead <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               </a>
             )}
             <button
@@ -515,11 +515,11 @@ export default function TeamFriendsApp() {
       )}
 
       {/* Card principal */}
-      <main className="friends-card rounded-[28px] sm:rounded-[32px] p-4 sm:p-6">
+      <main className="friends-card w-full min-w-0 rounded-[26px] sm:rounded-[32px] p-4 sm:p-6">
         {/* ABA 1: INÍCIO */}
         {tab === 'inicio' && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between gap-2">
+          <div className="space-y-4 sm:space-y-5 min-w-0">
+            <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="min-w-0">
                 <p className="text-[11px] font-bold uppercase tracking-widest text-[#DB2777]">
                   TEAM FRI(END)S
@@ -531,9 +531,9 @@ export default function TeamFriendsApp() {
               {data.member.role === 'admin' && (
                 <Link
                   href="/admin"
-                  className="shrink-0 inline-flex items-center gap-1 rounded-full bg-pink-100 px-3.5 py-2 text-xs font-bold text-[#881347] active:scale-95"
+                  className="shrink-0 min-h-[38px] inline-flex items-center gap-1 rounded-full bg-pink-100 px-3.5 py-2 text-xs font-bold text-[#881347] active:scale-95"
                 >
-                  <Shield className="w-3.5 h-3.5" /> Admin
+                  <Shield className="w-3.5 h-3.5 shrink-0" /> Admin
                 </Link>
               )}
             </div>
@@ -544,21 +544,21 @@ export default function TeamFriendsApp() {
                 Placar Oficial de Referência
               </p>
               <div className="grid grid-cols-2 gap-2.5 text-center">
-                <div className="rounded-xl bg-white p-3 border border-pink-200">
-                  <p className="text-xs font-bold text-[#DB2777]">FRI(END)S</p>
+                <div className="rounded-xl bg-white p-3 border border-pink-200 min-w-0">
+                  <p className="text-xs font-bold text-[#DB2777] truncate">FRI(END)S</p>
                   <p className="font-display text-3xl font-extrabold text-[#5B1032] tabular-nums">
                     {data.config.score_friends}
                   </p>
                 </div>
-                <div className="rounded-xl bg-white/75 p-3 border border-pink-100">
-                  <p className="text-xs font-semibold text-neutral-500">Slow Dancing</p>
+                <div className="rounded-xl bg-white/75 p-3 border border-pink-100 min-w-0">
+                  <p className="text-xs font-semibold text-neutral-500 truncate">Slow Dancing</p>
                   <p className="font-display text-3xl font-extrabold text-neutral-600 tabular-nums">
                     {data.config.score_slow_dancing}
                   </p>
                 </div>
               </div>
-              <p className="flex items-center justify-center gap-1 text-[11px] text-[#7A284B]/85 text-center leading-snug">
-                <Clock className="w-3 h-3 shrink-0" />
+              <p className="flex items-start justify-center gap-1.5 text-[11px] text-[#7A284B]/85 text-center leading-snug">
+                <Clock className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                 <span>
                   Atualizado manualmente após a divulgação oficial
                   {scoreUpdatedLabel ? ` • Última edição: ${scoreUpdatedLabel}` : ''}
@@ -568,9 +568,9 @@ export default function TeamFriendsApp() {
 
             {/* Participação do time hoje */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-[#5B1032]">Participação de hoje no time</span>
-                <span className="text-[#DB2777] tabular-nums">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                <span className="text-[#5B1032] truncate">Participação de hoje no time</span>
+                <span className="shrink-0 text-[#DB2777] tabular-nums">
                   {data.teamSummary.activeToday} / {data.teamSummary.capacity}
                 </span>
               </div>
@@ -598,28 +598,28 @@ export default function TeamFriendsApp() {
                   Playlists do Dia
                 </p>
                 {playlistsUpdatedLabel && (
-                  <span className="text-[10px] font-medium text-[#9D174D]/75">
+                  <span className="text-[10px] font-medium text-[#9D174D]/75 shrink-0">
                     Links de {playlistsUpdatedLabel}
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
                 {data.config.playlist_diurna_url ? (
                   <a
                     href={data.config.playlist_diurna_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="min-h-[76px] flex flex-col justify-center gap-1 rounded-2xl border border-pink-200 bg-rose-50/75 p-3.5 active:scale-[0.98] transition"
+                    className="min-h-[76px] min-w-0 flex flex-col justify-between gap-1 rounded-2xl border border-pink-200 bg-rose-50/75 p-3 sm:p-3.5 active:scale-[0.98] transition"
                   >
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#881347]">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#881347] leading-tight">
                       <Sun className="w-4 h-4 text-amber-500 shrink-0" /> Playlist Diurna
                     </span>
                     <span className="text-[11px] text-[#9D174D]/80">Abrir no Spotify ↗</span>
                   </a>
                 ) : (
-                  <div className="min-h-[76px] flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-pink-200 bg-white/70 p-3.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#881347]/70">
+                  <div className="min-h-[76px] min-w-0 flex flex-col justify-between gap-1 rounded-2xl border border-dashed border-pink-200 bg-white/70 p-3 sm:p-3.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#881347]/70 leading-tight">
                       <Sun className="w-4 h-4 text-amber-400 shrink-0" /> Playlist Diurna
                     </span>
                     <span className="text-[11px] text-[#9D174D]/60">Aguardando link</span>
@@ -631,16 +631,16 @@ export default function TeamFriendsApp() {
                     href={data.config.playlist_noturna_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="min-h-[76px] flex flex-col justify-center gap-1 rounded-2xl border border-pink-200 bg-pink-50/90 p-3.5 active:scale-[0.98] transition"
+                    className="min-h-[76px] min-w-0 flex flex-col justify-between gap-1 rounded-2xl border border-pink-200 bg-pink-50/90 p-3 sm:p-3.5 active:scale-[0.98] transition"
                   >
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B1032]">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B1032] leading-tight">
                       <Moon className="w-4 h-4 text-[#DB2777] shrink-0" /> Playlist Noturna
                     </span>
                     <span className="text-[11px] text-[#9D174D]/80">Abrir no Spotify ↗</span>
                   </a>
                 ) : (
-                  <div className="min-h-[76px] flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-pink-200 bg-white/70 p-3.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B1032]/70">
+                  <div className="min-h-[76px] min-w-0 flex flex-col justify-between gap-1 rounded-2xl border border-dashed border-pink-200 bg-white/70 p-3 sm:p-3.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B1032]/70 leading-tight">
                       <Moon className="w-4 h-4 text-pink-300 shrink-0" /> Playlist Noturna
                     </span>
                     <span className="text-[11px] text-[#9D174D]/60">Aguardando link</span>
@@ -653,16 +653,16 @@ export default function TeamFriendsApp() {
                   href={data.config.official_form_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="min-h-[48px] flex items-center justify-between rounded-2xl border border-[#DB2777]/30 bg-white px-4 py-3 text-xs font-bold text-[#881347] active:scale-[0.99]"
+                  className="min-h-[48px] flex items-center justify-between gap-2 rounded-2xl border border-[#DB2777]/30 bg-white px-4 py-3 text-xs font-bold text-[#881347] active:scale-[0.99]"
                 >
-                  <span>📌 Abrir Formulário Oficial do Dia</span>
+                  <span className="truncate">📌 Abrir Formulário Oficial do Dia</span>
                   <ExternalLink className="w-4 h-4 shrink-0" />
                 </a>
               )}
 
               <button
                 onClick={() => openDayModal(data.today, 'diurna')}
-                className="w-full min-h-[50px] rounded-2xl bg-[#5B1032] py-3.5 text-sm font-bold text-white shadow-md active:scale-[0.99] transition"
+                className="w-full min-h-[50px] rounded-2xl bg-[#5B1032] py-3.5 px-4 text-sm font-bold text-white shadow-md active:scale-[0.99] transition"
               >
                 Enviar comprovante / check-in 🩷
               </button>
@@ -672,43 +672,43 @@ export default function TeamFriendsApp() {
 
         {/* ABA 2: CHECK-IN ("Meus dias") */}
         {tab === 'checkin' && (
-          <div className="space-y-5">
+          <div className="space-y-4 min-w-0">
             <div className="flex items-baseline justify-between gap-2">
-              <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#5B1032]">
+              <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-[#5B1032]">
                 Meus dias
               </h1>
-              <span className="font-display text-xs font-extrabold tracking-wide text-[#DB2777]">
+              <span className="font-display text-xs font-extrabold tracking-wide text-[#DB2777] shrink-0">
                 FRI(END)S
               </span>
             </div>
 
-            <div className="grid grid-cols-2 divide-x divide-pink-200/80 rounded-2xl border border-pink-200/90 bg-white py-3.5 text-center">
-              <div>
+            <div className="grid grid-cols-2 divide-x divide-pink-200/80 rounded-2xl border border-pink-200/90 bg-white py-3 text-center">
+              <div className="px-2">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/75">
                   Dias de Streak
                 </p>
-                <p className="font-display mt-1 text-2xl font-extrabold text-[#5B1032] tabular-nums">
+                <p className="font-display mt-0.5 text-2xl font-extrabold text-[#5B1032] tabular-nums">
                   {data.meStats?.streak ?? 0}
                 </p>
               </div>
-              <div>
+              <div className="px-2">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/75">
                   Sininhos
                 </p>
-                <p className="font-display mt-1 text-2xl font-extrabold text-[#5B1032] tabular-nums">
+                <p className="font-display mt-0.5 text-2xl font-extrabold text-[#5B1032] tabular-nums">
                   {data.meStats?.sininhos ?? 0}
                 </p>
               </div>
             </div>
 
             <div>
-              <h2 className="font-display text-center text-lg sm:text-xl font-bold text-[#5B1032] mb-3">
+              <h2 className="font-display text-center text-base sm:text-xl font-bold text-[#5B1032] mb-2.5">
                 Dezembro 2026
               </h2>
 
-              <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-[11px] font-bold text-[#881347] mb-1.5">
-                {['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map((d, i) => (
-                  <span key={i}>{d}</span>
+              <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-[10px] sm:text-[11px] font-bold text-[#881347] mb-1.5">
+                {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((d) => (
+                  <span key={d}>{d}</span>
                 ))}
               </div>
 
@@ -725,7 +725,7 @@ export default function TeamFriendsApp() {
                     return (
                       <div
                         key={day}
-                        className="aspect-square min-h-[38px] flex items-center justify-center text-xs tabular-nums text-pink-900/25"
+                        className="aspect-square min-h-[34px] sm:min-h-[38px] flex items-center justify-center text-xs tabular-nums text-pink-900/25"
                       >
                         {day}
                       </div>
@@ -745,7 +745,7 @@ export default function TeamFriendsApp() {
                     <button
                       key={day}
                       onClick={() => openDayModal(dateStr)}
-                      className={`relative aspect-square min-h-[42px] rounded-xl sm:rounded-2xl border-2 flex flex-col items-center justify-center text-xs font-bold tabular-nums active:scale-95 transition ${boxStyle} ${
+                      className={`relative aspect-square min-h-[38px] sm:min-h-[42px] rounded-xl sm:rounded-2xl border-2 flex flex-col items-center justify-center text-xs font-bold tabular-nums active:scale-95 transition ${boxStyle} ${
                         isToday ? 'ring-2 ring-[#5B1032] ring-offset-1' : ''
                       }`}
                     >
@@ -772,27 +772,27 @@ export default function TeamFriendsApp() {
                 })}
               </div>
 
-              <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] font-medium text-[#7A284B]">
+              <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] font-medium text-[#7A284B]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded border-2 border-emerald-500 bg-emerald-50" />
+                  <span className="h-3 w-3 rounded border-2 border-emerald-500 bg-emerald-50 shrink-0" />
                   completo (diurna + noturna)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded border-2 border-pink-400 bg-pink-50" />
+                  <span className="h-3 w-3 rounded border-2 border-pink-400 bg-pink-50 shrink-0" />
                   parcial (1 playlist)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded border-2 border-amber-400 bg-amber-50" />
+                  <span className="h-3 w-3 rounded border-2 border-amber-400 bg-amber-50 shrink-0" />
                   só dinâmica
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded border-2 border-dashed border-pink-300 bg-white" />
+                  <span className="h-3 w-3 rounded border-2 border-dashed border-pink-300 bg-white shrink-0" />
                   sem check-in
                 </span>
               </div>
             </div>
 
-            {/* Apenas a barra de Próximo Nível (participação geral já fica no Início) */}
+            {/* Próximo Nível */}
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-bold text-[#5B1032]">
                 <span className="truncate">Próximo nível: {nextLevel.name}</span>
@@ -800,22 +800,22 @@ export default function TeamFriendsApp() {
                   {daysComplete}/{nextLevel.days}
                 </span>
               </div>
-              <div className="h-4 w-full overflow-hidden rounded-full bg-pink-100">
+              <div className="h-3.5 sm:h-4 w-full overflow-hidden rounded-full bg-pink-100">
                 <div
                   className="friends-stripes h-full rounded-full transition-all"
                   style={{ width: `${levelPct}%` }}
                 />
               </div>
-              <p className="text-[11px] text-[#9D174D]/75">
+              <p className="text-[11px] text-[#9D174D]/75 leading-snug">
                 Conta os dias completos (Diurna + Noturna). Toque em qualquer dia acima para subir seu print.
               </p>
             </div>
           </div>
         )}
 
-        {/* ABA 3: RANKING (justo, sem depender de quantidade de contas) */}
+        {/* ABA 3: RANKING */}
         {tab === 'ranking' && (
-          <div className="space-y-4">
+          <div className="space-y-4 min-w-0">
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032]">
               Ranking FRI(END)S
             </h1>
@@ -831,7 +831,7 @@ export default function TeamFriendsApp() {
                 <button
                   key={key}
                   onClick={() => setRankSort(key)}
-                  className={`min-h-[38px] rounded-xl py-2 transition ${
+                  className={`min-h-[38px] min-w-0 truncate rounded-xl px-1.5 py-2 transition ${
                     rankSort === key ? 'bg-[#5B1032] text-white shadow' : 'text-[#881347]'
                   }`}
                 >
@@ -844,7 +844,7 @@ export default function TeamFriendsApp() {
               {sortedRanking.map((m, idx) => (
                 <div
                   key={m.id}
-                  className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-3 ${
+                  className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-3 min-w-0 ${
                     m.id === data.member.id
                       ? 'border-[#DB2777] bg-pink-50'
                       : 'border-pink-100 bg-white'
@@ -879,38 +879,38 @@ export default function TeamFriendsApp() {
 
         {/* ABA 4: TEAM */}
         {tab === 'team' && (
-          <div className="space-y-4">
+          <div className="space-y-4 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032]">
                 Nosso Time
               </h1>
-              <span className="rounded-full bg-pink-100 px-3 py-1 text-xs font-bold text-[#881347] tabular-nums">
+              <span className="shrink-0 rounded-full bg-pink-100 px-3 py-1 text-xs font-bold text-[#881347] tabular-nums">
                 {data.teamSummary.registered}/110
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-2xl border border-pink-200 bg-rose-50/75 p-3">
-                <p className="font-bold text-[#5B1032]">☀️ Diurna hoje</p>
-                <p className="font-display text-xl font-extrabold text-[#DB2777] tabular-nums">
+              <div className="flex flex-col justify-between gap-1.5 min-w-0 rounded-2xl border border-pink-200 bg-rose-50/75 p-3">
+                <p className="font-bold text-[#5B1032] leading-snug">☀️ Diurna hoje</p>
+                <p className="font-display text-lg sm:text-xl font-extrabold text-[#DB2777] tabular-nums">
                   {data.teamSummary.diurnaToday} pessoas
                 </p>
               </div>
-              <div className="rounded-2xl border border-pink-200 bg-pink-50/85 p-3">
-                <p className="font-bold text-[#5B1032]">🌙 Noturna (ontem/hoje)</p>
-                <p className="font-display text-xl font-extrabold text-[#881347] tabular-nums">
+              <div className="flex flex-col justify-between gap-1.5 min-w-0 rounded-2xl border border-pink-200 bg-pink-50/85 p-3">
+                <p className="font-bold text-[#5B1032] leading-snug">🌙 Noturna (ontem/hoje)</p>
+                <p className="font-display text-lg sm:text-xl font-extrabold text-[#881347] tabular-nums">
                   {data.teamSummary.noturnaRecent} pessoas
                 </p>
               </div>
-              <div className="rounded-2xl border border-pink-100 bg-white p-3">
-                <p className="font-bold text-[#5B1032]">🎧 Stationhead</p>
-                <p className="font-display text-lg font-extrabold text-[#5B1032] tabular-nums">
+              <div className="flex flex-col justify-between gap-1.5 min-w-0 rounded-2xl border border-pink-100 bg-white p-3">
+                <p className="font-bold text-[#5B1032] leading-snug">🎧 Stationhead</p>
+                <p className="font-display text-lg sm:text-xl font-extrabold text-[#5B1032] tabular-nums">
                   {data.teamSummary.stationheadReady} prontos
                 </p>
               </div>
-              <div className="rounded-2xl border border-pink-100 bg-white p-3">
-                <p className="font-bold text-[#5B1032]">📱 Contas ativas hoje</p>
-                <p className="font-display text-lg font-extrabold text-[#DB2777] tabular-nums">
+              <div className="flex flex-col justify-between gap-1.5 min-w-0 rounded-2xl border border-pink-100 bg-white p-3">
+                <p className="font-bold text-[#5B1032] leading-snug">📱 Contas ativas hoje</p>
+                <p className="font-display text-lg sm:text-xl font-extrabold text-[#DB2777] tabular-nums">
                   {data.teamSummary.accountsActiveToday} / {data.teamSummary.totalRegisteredAccounts}
                 </p>
               </div>
@@ -918,7 +918,7 @@ export default function TeamFriendsApp() {
 
             <button
               onClick={copyWhatsAppSummary}
-              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5B1032] px-4 py-3 text-xs font-bold text-white active:scale-[0.99]"
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5B1032] px-3 py-3 text-xs font-bold text-white text-center leading-tight active:scale-[0.99]"
             >
               <Copy className="w-4 h-4 shrink-0" /> Copiar resumo pro WhatsApp/Telegram
             </button>
@@ -927,7 +927,7 @@ export default function TeamFriendsApp() {
               {data.ranking.map((m) => (
                 <div
                   key={m.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-pink-100 bg-white px-3 py-2.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-pink-100 bg-white px-3 py-2.5 text-xs min-w-0"
                 >
                   <div className="min-w-0">
                     <p className="font-bold text-[#5B1032] truncate">
@@ -958,34 +958,34 @@ export default function TeamFriendsApp() {
           </div>
         )}
 
-        {/* ABA 5: PERFIL (enxuto) */}
+        {/* ABA 5: PERFIL */}
         {tab === 'perfil' && (
-          <form onSubmit={handleSaveProfile} className="space-y-4">
-            <div className="flex items-center justify-between">
+          <form onSubmit={handleSaveProfile} className="space-y-4 min-w-0">
+            <div className="flex items-center justify-between gap-2">
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032]">
                 Meu Perfil
               </h1>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="min-h-[36px] inline-flex items-center gap-1 px-2 text-xs font-bold text-rose-600"
+                className="shrink-0 min-h-[36px] inline-flex items-center gap-1 px-2 text-xs font-bold text-rose-600"
               >
                 <LogOut className="w-3.5 h-3.5" /> Sair
               </button>
             </div>
 
-            <p className="text-xs font-bold text-[#DB2777]">{data.member.handle_x}</p>
+            <p className="text-xs font-bold text-[#DB2777] truncate">{data.member.handle_x}</p>
 
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-bold text-[#881347]">Apelido</label>
               <input
                 value={profNick}
                 onChange={(e) => setProfNick(e.target.value)}
-                className="mt-1 w-full min-h-[46px] rounded-2xl border border-pink-200 px-3.5 py-2.5 text-base"
+                className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-base"
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-bold text-[#881347]">Quantas contas você usa?</label>
               <input
                 type="number"
@@ -994,11 +994,11 @@ export default function TeamFriendsApp() {
                 max={20}
                 value={profAccounts}
                 onChange={(e) => setProfAccounts(e.target.value)}
-                className="mt-1 w-full min-h-[46px] rounded-2xl border border-pink-200 px-3.5 py-2.5 text-base"
+                className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-base"
               />
             </div>
 
-            <label className="flex items-center gap-3 rounded-2xl border border-pink-200 bg-pink-50/70 p-3.5 text-xs font-semibold text-[#5B1032]">
+            <label className="flex items-center gap-3 rounded-2xl border border-pink-200 bg-pink-50/70 p-3.5 text-xs font-semibold text-[#5B1032] leading-snug">
               <input
                 type="checkbox"
                 checked={profSH}
@@ -1015,7 +1015,7 @@ export default function TeamFriendsApp() {
             {data.member.role === 'admin' && (
               <Link
                 href="/admin"
-                className="min-h-[46px] flex items-center justify-center w-full rounded-2xl border border-[#881347] py-2.5 text-xs font-bold text-[#881347]"
+                className="min-h-[46px] flex items-center justify-center w-full rounded-2xl border border-[#881347] px-3 py-2.5 text-xs font-bold text-[#881347] text-center"
               >
                 Abrir Painel da Coordenação (/admin)
               </Link>
@@ -1041,12 +1041,12 @@ export default function TeamFriendsApp() {
               <button
                 key={id}
                 onClick={() => setTab(id)}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-[22px] py-1.5 text-[10px] sm:text-[11px] font-bold active:scale-95 transition ${
+                className={`min-h-[48px] min-w-0 flex flex-col items-center justify-center gap-0.5 rounded-[22px] px-0.5 py-1.5 text-[10px] sm:text-[11px] font-bold active:scale-95 transition ${
                   active ? 'bg-[#FFF0F5] text-[#5B1032] shadow-sm' : 'text-pink-100/85'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                <span>{label}</span>
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate max-w-full">{label}</span>
               </button>
             );
           })}
@@ -1062,8 +1062,8 @@ export default function TeamFriendsApp() {
           >
             <div className="mx-auto h-1.5 w-12 rounded-full bg-pink-200 sm:hidden" />
 
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#DB2777]">
                   Registrar comprovante
                 </p>
@@ -1074,7 +1074,7 @@ export default function TeamFriendsApp() {
               <button
                 type="button"
                 onClick={() => setModalDay(null)}
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-pink-50 text-[#881347]"
+                className="shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-pink-50 text-[#881347]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1101,7 +1101,7 @@ export default function TeamFriendsApp() {
             )}
 
             {/* Apenas Diurna, Noturna ou Dinâmica */}
-            <div className="grid grid-cols-3 gap-1.5 text-xs font-bold">
+            <div className="grid grid-cols-3 gap-1.5 text-[11px] sm:text-xs font-bold">
               {(
                 [
                   ['diurna', '☀️ Diurna'],
@@ -1113,7 +1113,7 @@ export default function TeamFriendsApp() {
                   type="button"
                   key={k}
                   onClick={() => setPeriod(k)}
-                  className={`min-h-[44px] rounded-xl border py-2 active:scale-95 transition ${
+                  className={`min-h-[44px] min-w-0 rounded-xl border px-1 py-2 active:scale-95 transition ${
                     period === k
                       ? 'border-[#DB2777] bg-pink-100 text-[#5B1032]'
                       : 'border-pink-100 text-[#9D174D]/75'
@@ -1157,8 +1157,8 @@ export default function TeamFriendsApp() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
+            <div className="grid grid-cols-2 gap-2.5 min-w-0">
+              <div className="min-w-0">
                 <label className="text-xs font-bold text-[#881347]">Qtd. Prints válidos</label>
                 <input
                   type="number"
@@ -1167,10 +1167,10 @@ export default function TeamFriendsApp() {
                   max={50}
                   value={printsCount}
                   onChange={(e) => setPrintsCount(e.target.value)}
-                  className="mt-1 w-full min-h-[46px] rounded-xl border border-pink-200 px-3 py-2 text-base"
+                  className="mt-1 w-full min-w-0 min-h-[46px] rounded-xl border border-pink-200 px-3 py-2 text-base"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="text-xs font-bold text-[#881347]">Qtd. Contas usadas</label>
                 <input
                   type="number"
@@ -1179,7 +1179,7 @@ export default function TeamFriendsApp() {
                   max={20}
                   value={accountsUsed}
                   onChange={(e) => setAccountsUsed(e.target.value)}
-                  className="mt-1 w-full min-h-[46px] rounded-xl border border-pink-200 px-3 py-2 text-base"
+                  className="mt-1 w-full min-w-0 min-h-[46px] rounded-xl border border-pink-200 px-3 py-2 text-base"
                 />
               </div>
             </div>
@@ -1200,7 +1200,7 @@ export default function TeamFriendsApp() {
               />
             </label>
 
-            <label className="flex items-center gap-2.5 text-xs font-semibold text-[#5B1032]">
+            <label className="flex items-center gap-2.5 text-xs font-semibold text-[#5B1032] leading-snug">
               <input
                 type="checkbox"
                 checked={sentOfficial}
@@ -1214,7 +1214,7 @@ export default function TeamFriendsApp() {
               disabled={submitting}
               className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5B1032] py-3.5 text-sm font-bold text-white active:scale-[0.99] disabled:opacity-50"
             >
-              <Flame className="w-4 h-4" />
+              <Flame className="w-4 h-4 shrink-0" />
               {submitting ? 'Comprimindo e salvando...' : 'Confirmar check-in 🩷'}
             </button>
           </form>
