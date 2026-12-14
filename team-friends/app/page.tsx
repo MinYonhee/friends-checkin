@@ -267,7 +267,7 @@ export default function TeamFriendsApp() {
     const lines = [
       `🩷 *RESUMO TEAM FRI(END)S* (${formatDayMonth(data.today)})`,
       `📊 Placar de referência: FRI(END)S ${config.score_friends} x ${config.score_slow_dancing} Slow Dancing${scoreTime ? ` (atualizado ${scoreTime})` : ''}`,
-      `✅ Ativos hoje: *${teamSummary.activeToday}/${teamSummary.capacity}* (${teamSummary.accountsActiveToday} contas rodando)`,
+      `✅ Ativos hoje: *${teamSummary.activeToday}/${teamSummary.capacity}* (${teamSummary.accountsActiveToday} ${teamSummary.accountsActiveToday === 1 ? 'conta rodando' : 'contas rodando'})`,
       `☀️ Diurna hoje: *${teamSummary.diurnaToday}* | 🌙 Noturna: *${teamSummary.noturnaRecent}*`,
       `🎧 Prontos na Stationhead: *${teamSummary.stationheadReady}*`,
       config.dynamic_active
@@ -557,12 +557,10 @@ export default function TeamFriendsApp() {
                   </p>
                 </div>
               </div>
-              <p className="flex items-start justify-center gap-1.5 text-[11px] text-[#7A284B]/85 text-center leading-snug">
-                <Clock className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                <span>
-                  Atualizado manualmente após a divulgação oficial
-                  {scoreUpdatedLabel ? ` • Última edição: ${scoreUpdatedLabel}` : ''}
-                </span>
+              <p className="text-[11px] text-[#7A284B]/85 text-center leading-snug">
+                <Clock className="inline-block w-3 h-3 mr-1 -mt-0.5 align-middle" />
+                Atualizado manualmente após a divulgação oficial
+                {scoreUpdatedLabel ? ` • Última edição: ${scoreUpdatedLabel}` : ''}
               </p>
             </div>
 
@@ -578,16 +576,29 @@ export default function TeamFriendsApp() {
                 <div
                   className="friends-stripes h-full rounded-full transition-all"
                   style={{
-                    width: `${Math.min(
-                      100,
-                      Math.round((data.teamSummary.activeToday / data.teamSummary.capacity) * 100)
-                    )}%`,
+                    width:
+                      data.teamSummary.activeToday > 0
+                        ? `${Math.min(
+                            100,
+                            Math.max(
+                              5,
+                              Math.round(
+                                (data.teamSummary.activeToday / data.teamSummary.capacity) * 100
+                              )
+                            )
+                          )}%`
+                        : '0%',
                   }}
                 />
               </div>
               <p className="text-[11px] font-medium text-[#9D174D]/80 tabular-nums">
-                {data.teamSummary.accountsActiveToday} contas ativas hoje •{' '}
-                {data.teamSummary.totalRegisteredAccounts} contas mapeadas no time
+                {data.teamSummary.accountsActiveToday}{' '}
+                {data.teamSummary.accountsActiveToday === 1 ? 'conta ativa' : 'contas ativas'} hoje •{' '}
+                {data.teamSummary.totalRegisteredAccounts}{' '}
+                {data.teamSummary.totalRegisteredAccounts === 1
+                  ? 'conta mapeada'
+                  : 'contas mapeadas'}{' '}
+                no time
               </p>
             </div>
 
@@ -893,19 +904,22 @@ export default function TeamFriendsApp() {
               <div className="flex flex-col justify-between gap-1.5 min-w-0 rounded-2xl border border-pink-200 bg-rose-50/75 p-3">
                 <p className="font-bold text-[#5B1032] leading-snug">☀️ Diurna hoje</p>
                 <p className="font-display text-lg sm:text-xl font-extrabold text-[#DB2777] tabular-nums">
-                  {data.teamSummary.diurnaToday} pessoas
+                  {data.teamSummary.diurnaToday}{' '}
+                  {data.teamSummary.diurnaToday === 1 ? 'pessoa' : 'pessoas'}
                 </p>
               </div>
               <div className="flex flex-col justify-between gap-1.5 min-w-0 rounded-2xl border border-pink-200 bg-pink-50/85 p-3">
                 <p className="font-bold text-[#5B1032] leading-snug">🌙 Noturna (ontem/hoje)</p>
                 <p className="font-display text-lg sm:text-xl font-extrabold text-[#881347] tabular-nums">
-                  {data.teamSummary.noturnaRecent} pessoas
+                  {data.teamSummary.noturnaRecent}{' '}
+                  {data.teamSummary.noturnaRecent === 1 ? 'pessoa' : 'pessoas'}
                 </p>
               </div>
               <div className="flex flex-col justify-between gap-1.5 min-w-0 rounded-2xl border border-pink-100 bg-white p-3">
                 <p className="font-bold text-[#5B1032] leading-snug">🎧 Stationhead</p>
                 <p className="font-display text-lg sm:text-xl font-extrabold text-[#5B1032] tabular-nums">
-                  {data.teamSummary.stationheadReady} prontos
+                  {data.teamSummary.stationheadReady}{' '}
+                  {data.teamSummary.stationheadReady === 1 ? 'pronto' : 'prontos'}
                 </p>
               </div>
               <div className="flex flex-col justify-between gap-1.5 min-w-0 rounded-2xl border border-pink-100 bg-white p-3">
