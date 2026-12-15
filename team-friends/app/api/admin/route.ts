@@ -13,6 +13,32 @@ async function requireOwnerAdmin() {
   return member;
 }
 
+async function fetchAllAdminCheckins() {
+  const pageSize = 1000;
+  let from = 0;
+  const rows = [];
+
+  while (true) {
+    const { data, error } = await supabaseAdmin
+      .from('checkins')
+      .select('member_id, checkin_date, period, prints_count, validation_status, created_at')
+      .neq('validation_status', 'rejected')
+      .gte('checkin_date', '2026-12-01')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + pageSize - 1);
+
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) break;
+
+    rows.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+
+  return rows;
+}
+
 export async function GET(req: Request) {
   const admin = await requireOwnerAdmin();
   if (!admin) return NextResponse.json({ error: 'Acesso restrito.' }, { status: 403 });
@@ -83,7 +109,7 @@ export async function GET(req: Request) {
     { data: config },
     { data: pendingRows, count: pendingTotal },
     { data: members },
-    { data: allCheckins },
+    allCheckins,
   ] = await Promise.all([
     supabaseAdmin.from('team_config').select('*').eq('id', 1).single(),
     supabaseAdmin
@@ -98,10 +124,7 @@ export async function GET(req: Request) {
     supabaseAdmin
       .from('members')
       .select('id, handle_x, nickname, accounts_count, has_stationhead, created_at'),
-    supabaseAdmin
-      .from('checkins')
-      .select('member_id, checkin_date, period, prints_count, validation_status, created_at')
-      .neq('validation_status', 'rejected'),
+    fetchAllAdminCheckins(),
   ]);
 
   const queue = await Promise.all(
@@ -119,7 +142,7 @@ export async function GET(req: Request) {
   );
 
   const lastActivityByMember = new Map<string, string>();
-  for (const c of allCheckins ?? []) {
+  for (const c of allCheckins) {
     const createdBr = toBrDate(c.created_at);
     const effectiveDate = createdBr > c.checkin_date ? createdBr : c.checkin_date;
     const prev = lastActivityByMember.get(c.member_id);
@@ -135,7 +158,7 @@ export async function GET(req: Request) {
     return { ...m, lastDate, daysIdle, status };
   });
 
-  const dynamicPrints = (allCheckins ?? [])
+  const dynamicPrints = allCheckins
     .filter((c) => {
       if (c.period !== 'dinamica') return false;
       if (config?.dynamic_started_at) {

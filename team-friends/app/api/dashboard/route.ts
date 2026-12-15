@@ -21,6 +21,34 @@ function calcStreak(dates: string[]): number {
   return streak;
 }
 
+async function fetchAllValidCheckins() {
+  const pageSize = 1000;
+  let from = 0;
+  const rows = [];
+
+  while (true) {
+    const { data, error } = await supabaseAdmin
+      .from('checkins')
+      .select(
+        'id, member_id, checkin_date, period, prints_count, accounts_used, sent_official_form, validation_status, rejection_reason, created_at'
+      )
+      .neq('validation_status', 'rejected')
+      .gte('checkin_date', '2026-12-01')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + pageSize - 1);
+
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) break;
+
+    rows.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+
+  return rows;
+}
+
 export async function GET() {
   const member = await getSessionMember();
   if (!member) return NextResponse.json({ authenticated: false }, { status: 200 });
@@ -35,22 +63,16 @@ export async function GET() {
     members = db.members;
     checkins = db.checkins.filter((c) => c.validation_status !== 'rejected');
   } else {
-    const [cfgRes, memRes, chkRes] = await Promise.all([
+    const [cfgRes, memRes, allCheckins] = await Promise.all([
       supabaseAdmin.from('team_config').select('*').eq('id', 1).single(),
       supabaseAdmin
         .from('members')
         .select('id, handle_x, nickname, role, has_stationhead, accounts_count'),
-      supabaseAdmin
-        .from('checkins')
-        .select(
-          'id, member_id, checkin_date, period, prints_count, accounts_used, sent_official_form, validation_status, rejection_reason, created_at'
-        )
-        .neq('validation_status', 'rejected')
-        .order('created_at', { ascending: false }),
+      fetchAllValidCheckins(),
     ]);
     config = cfgRes.data;
     members = memRes.data ?? [];
-    checkins = chkRes.data ?? [];
+    checkins = allCheckins;
   }
 
   const todayBr = new Intl.DateTimeFormat('en-CA', {
