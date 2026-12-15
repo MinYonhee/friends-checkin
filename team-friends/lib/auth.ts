@@ -11,17 +11,22 @@ export function normalizeHandle(raw: string): string {
   return clean.startsWith('@') ? clean : `@${clean}`;
 }
 
+export function getAdminHandles(): string[] {
+  const raw = process.env.ADMIN_HANDLES?.trim() || process.env.ADMIN_HANDLE?.trim() || '';
+  return raw
+    .split(',')
+    .map((h) => normalizeHandle(h))
+    .filter(Boolean);
+}
+
 export function getAdminHandle(): string {
-  const single = process.env.ADMIN_HANDLE?.trim();
-  if (single) return normalizeHandle(single);
-  const legacyFirst = (process.env.ADMIN_HANDLES ?? '').split(',')[0]?.trim() ?? '';
-  return normalizeHandle(legacyFirst);
+  return getAdminHandles()[0] ?? '';
 }
 
 export function isAdminHandle(handle: string): boolean {
-  const admin = getAdminHandle();
-  if (!admin) return false;
-  return normalizeHandle(handle) === admin;
+  const admins = getAdminHandles();
+  if (admins.length === 0) return false;
+  return admins.includes(normalizeHandle(handle));
 }
 
 export function hashPin(pin: string): string {

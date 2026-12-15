@@ -2,6 +2,21 @@ import { NextResponse } from 'next/server';
 import { getMockDb, isMockMode, supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getSessionMember } from '@/lib/auth';
 
+const CAMPAIGN_START = '2026-12-14';
+
+type CheckinDbRow = {
+  id: string;
+  member_id: string;
+  checkin_date: string;
+  period: 'diurna' | 'noturna' | 'dinamica';
+  prints_count: number;
+  accounts_used: number;
+  sent_official_form: boolean;
+  validation_status: 'pending' | 'approved' | 'rejected';
+  rejection_reason: string | null;
+  created_at: string;
+};
+
 function toBrDate(iso: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(iso));
 }
@@ -21,10 +36,10 @@ function calcStreak(dates: string[]): number {
   return streak;
 }
 
-async function fetchAllValidCheckins() {
+async function fetchAllValidCheckins(): Promise<CheckinDbRow[]> {
   const pageSize = 1000;
   let from = 0;
-  const rows = [];
+  const rows: CheckinDbRow[] = [];
 
   while (true) {
     const { data, error } = await supabaseAdmin
@@ -33,7 +48,7 @@ async function fetchAllValidCheckins() {
         'id, member_id, checkin_date, period, prints_count, accounts_used, sent_official_form, validation_status, rejection_reason, created_at'
       )
       .neq('validation_status', 'rejected')
-      .gte('checkin_date', '2026-12-01')
+      .gte('checkin_date', CAMPAIGN_START)
       .order('created_at', { ascending: false })
       .order('id', { ascending: true })
       .range(from, from + pageSize - 1);
@@ -41,7 +56,7 @@ async function fetchAllValidCheckins() {
     if (error) throw new Error(error.message);
     if (!data || data.length === 0) break;
 
-    rows.push(...data);
+    rows.push(...(data as CheckinDbRow[]));
     if (data.length < pageSize) break;
     from += pageSize;
   }
@@ -53,15 +68,25 @@ export async function GET() {
   const member = await getSessionMember();
   if (!member) return NextResponse.json({ authenticated: false }, { status: 200 });
 
+  const todayBr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date());
+
+  const yDate = new Date(`${todayBr}T12:00:00Z`);
+  yDate.setUTCDate(yDate.getUTCDate() - 1);
+  const yesterdayBr = yDate.toISOString().slice(0, 10);
+
   let config;
   let members;
-  let checkins;
+  let rawCheckins: CheckinDbRow[];
 
   if (isMockMode) {
     const db = getMockDb();
     config = db.config;
     members = db.members;
-    checkins = db.checkins.filter((c) => c.validation_status !== 'rejected');
+    rawCheckins = db.checkins.filter(
+      (c) => c.validation_status !== 'rejected'
+    ) as CheckinDbRow[];
   } else {
     const [cfgRes, memRes, allCheckins] = await Promise.all([
       supabaseAdmin.from('team_config').select('*').eq('id', 1).single(),
@@ -72,16 +97,13 @@ export async function GET() {
     ]);
     config = cfgRes.data;
     members = memRes.data ?? [];
-    checkins = allCheckins;
+    rawCheckins = allCheckins;
   }
 
-  const todayBr = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-  }).format(new Date());
-
-  const yDate = new Date(`${todayBr}T12:00:00Z`);
-  yDate.setUTCDate(yDate.getUTCDate() - 1);
-  const yesterdayBr = yDate.toISOString().slice(0, 10);
+  // Ignora datas anteriores à estreia (14/12) ou futuras
+  const checkins = rawCheckins.filter(
+    (c) => c.checkin_date >= CAMPAIGN_START && c.checkin_date <= todayBr
+  );
 
   const myCheckins = checkins.filter((c) => c.member_id === member.id);
 
@@ -131,7 +153,6 @@ export async function GET() {
   const ranking = members.map((m) => {
     const mine = checkins.filter((c) => c.member_id === m.id);
 
-    // Agrupa por data para detectar automaticamente quais dias fecharam Diurna + Noturna
     const byDate = new Map<string, { diurna: boolean; noturna: boolean; dinamica: boolean }>();
     for (const c of mine) {
       const slot = byDate.get(c.checkin_date) ?? {

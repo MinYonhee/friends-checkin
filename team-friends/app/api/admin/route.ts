@@ -2,28 +2,38 @@ import { NextResponse } from 'next/server';
 import { getMockDb, isMockMode, supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getSessionMember, isAdminHandle } from '@/lib/auth';
 
+const CAMPAIGN_START = '2026-12-14';
+
+type AdminCheckinRow = {
+  member_id: string;
+  checkin_date: string;
+  period: string;
+  prints_count: number;
+  validation_status: string;
+  created_at: string;
+};
+
 function toBrDate(iso: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(iso));
 }
 
-// Bloqueado exclusivamente para o único @ definido em ADMIN_HANDLE
 async function requireOwnerAdmin() {
   const member = await getSessionMember();
   if (!member || member.role !== 'admin' || !isAdminHandle(member.handle_x)) return null;
   return member;
 }
 
-async function fetchAllAdminCheckins() {
+async function fetchAllAdminCheckins(): Promise<AdminCheckinRow[]> {
   const pageSize = 1000;
   let from = 0;
-  const rows = [];
+  const rows: AdminCheckinRow[] = [];
 
   while (true) {
     const { data, error } = await supabaseAdmin
       .from('checkins')
       .select('member_id, checkin_date, period, prints_count, validation_status, created_at')
       .neq('validation_status', 'rejected')
-      .gte('checkin_date', '2026-12-01')
+      .gte('checkin_date', CAMPAIGN_START)
       .order('created_at', { ascending: false })
       .order('id', { ascending: true })
       .range(from, from + pageSize - 1);
@@ -31,7 +41,7 @@ async function fetchAllAdminCheckins() {
     if (error) throw new Error(error.message);
     if (!data || data.length === 0) break;
 
-    rows.push(...data);
+    rows.push(...(data as AdminCheckinRow[]));
     if (data.length < pageSize) break;
     from += pageSize;
   }
@@ -66,7 +76,12 @@ export async function GET(req: Request) {
       };
     });
 
-    const validCheckins = db.checkins.filter((c) => c.validation_status !== 'rejected');
+    const validCheckins = db.checkins.filter(
+      (c) =>
+        c.validation_status !== 'rejected' &&
+        c.checkin_date >= CAMPAIGN_START &&
+        c.checkin_date <= todayBr
+    );
     const lastActivityByMember = new Map<string, string>();
     for (const c of validCheckins) {
       const createdBr = toBrDate(c.created_at);
@@ -141,8 +156,10 @@ export async function GET(req: Request) {
     })
   );
 
+  const validCheckins = allCheckins.filter((c) => c.checkin_date <= todayBr);
+
   const lastActivityByMember = new Map<string, string>();
-  for (const c of allCheckins) {
+  for (const c of validCheckins) {
     const createdBr = toBrDate(c.created_at);
     const effectiveDate = createdBr > c.checkin_date ? createdBr : c.checkin_date;
     const prev = lastActivityByMember.get(c.member_id);
@@ -158,7 +175,7 @@ export async function GET(req: Request) {
     return { ...m, lastDate, daysIdle, status };
   });
 
-  const dynamicPrints = allCheckins
+  const dynamicPrints = validCheckins
     .filter((c) => {
       if (c.period !== 'dinamica') return false;
       if (config?.dynamic_started_at) {

@@ -94,6 +94,8 @@ type DashboardData = {
   }>;
 };
 
+const CAMPAIGN_START = '2026-12-14';
+
 const LEVELS = [
   { name: 'Ouvinte', days: 0 },
   { name: 'Fã Ativo', days: 4 },
@@ -282,7 +284,6 @@ export default function TeamFriendsApp() {
     notify('Resumo copiado para colar no WhatsApp/Telegram 📋');
   }
 
-  // Calcula automaticamente Parcial (1/2), Completo (2/2) ou Dinâmica por dia
   const dayStatusMap = useMemo(() => {
     const map = new Map<
       string,
@@ -729,10 +730,11 @@ export default function TeamFriendsApp() {
                 {decDays.map((day) => {
                   const dateStr = `2026-12-${String(day).padStart(2, '0')}`;
                   const isActiveWindow = day >= 14 && day <= 29;
+                  const isFuture = dateStr > data.today;
                   const info = dayStatusMap.get(dateStr);
                   const isToday = dateStr === data.today;
 
-                  if (!isActiveWindow) {
+                  if (!isActiveWindow || isFuture) {
                     return (
                       <div
                         key={day}
@@ -818,7 +820,7 @@ export default function TeamFriendsApp() {
                 />
               </div>
               <p className="text-[11px] text-[#9D174D]/75 leading-snug">
-                Conta os dias completos (Diurna + Noturna). Toque em qualquer dia acima para subir seu print.
+                Conta os dias completos (Diurna + Noturna). Toque em qualquer dia liberado acima para subir seu print.
               </p>
             </div>
           </div>
@@ -896,7 +898,7 @@ export default function TeamFriendsApp() {
                 Nosso Time
               </h1>
               <span className="shrink-0 rounded-full bg-pink-100 px-3 py-1 text-xs font-bold text-[#881347] tabular-nums">
-                {data.teamSummary.registered}/110
+                {data.teamSummary.registered}/110 cadastrados
               </span>
             </div>
 
@@ -1139,7 +1141,7 @@ export default function TeamFriendsApp() {
             </div>
 
             {/* Atalho rápido para a Noturna enviada na manhã seguinte */}
-            {period === 'noturna' && (
+            {period === 'noturna' && data.yesterday >= CAMPAIGN_START && (
               <div className="rounded-2xl border border-pink-200 bg-pink-50/70 p-3 space-y-2">
                 <p className="text-[11px] font-semibold text-[#7A284B]">
                   A noturna rodou ontem à noite? Escolha para qual dia contar:
