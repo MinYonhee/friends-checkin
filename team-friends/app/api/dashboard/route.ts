@@ -30,6 +30,15 @@ type StreamRow = {
   streams_count: number;
 };
 
+type FamilyDbRow = {
+  slug: string;
+  name: string;
+  image_url: string | null;
+  group_link: string | null;
+  captain_handle: string | null;
+  sort_order: number;
+};
+
 type MemberDbRow = {
   id: string;
   handle_x: string;
@@ -41,7 +50,26 @@ type MemberDbRow = {
   is_pc_helper?: boolean;
   pc_helper_hours?: string | null;
   is_active?: boolean;
+  family_slug?: string | null;
+  whatsapp_number?: string | null;
+  telegram_handle?: string | null;
+  spotify_name?: string | null;
+  routine_note?: string | null;
+  daily_status?: 'ok' | 'busy' | 'help' | 'away' | string;
+  daily_status_date?: string | null;
 };
+
+const DEFAULT_FAMILIES: FamilyDbRow[] = [
+  { slug: 'christmas-tree', name: 'Christmas Tree', image_url: null, group_link: null, captain_handle: null, sort_order: 1 },
+  { slug: 'love-me-again', name: 'Love Me Again', image_url: null, group_link: null, captain_handle: null, sort_order: 2 },
+  { slug: 'blue', name: 'Blue', image_url: null, group_link: null, captain_handle: null, sort_order: 3 },
+  { slug: 'sweet-night', name: 'Sweet Night', image_url: null, group_link: null, captain_handle: null, sort_order: 4 },
+  { slug: 'snow-flower', name: 'Snow Flower', image_url: null, group_link: null, captain_handle: null, sort_order: 5 },
+  { slug: 'rainy-days', name: 'Rainy Days', image_url: null, group_link: null, captain_handle: null, sort_order: 6 },
+  { slug: 'its-definitely-you', name: "It's Definitely You", image_url: null, group_link: null, captain_handle: null, sort_order: 7 },
+  { slug: 'for-us', name: 'For Us', image_url: null, group_link: null, captain_handle: null, sort_order: 8 },
+  { slug: 'winter-ahead', name: 'Winter Ahead', image_url: null, group_link: null, captain_handle: null, sort_order: 9 },
+];
 
 function toBrDate(iso: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(iso));
@@ -107,6 +135,7 @@ export async function GET() {
   let rawCheckins: CheckinDbRow[] = [];
   let myCards: MemberCardRow[] = [];
   let allStreams: StreamRow[] = [];
+  let families: FamilyDbRow[] = DEFAULT_FAMILIES;
 
   if (isMockMode) {
     const db = getMockDb() as ReturnType<typeof getMockDb> & {
@@ -123,12 +152,12 @@ export async function GET() {
       .map(({ id, card_code, rarity, opened_at }) => ({ id, card_code, rarity, opened_at }));
     allStreams = db.dailyStreams ?? [];
   } else {
-    const [cfgRes, memRes, allCheckins, cardsRes, streamsRes] = await Promise.all([
+    const [cfgRes, memRes, allCheckins, cardsRes, streamsRes, famRes] = await Promise.all([
       supabaseAdmin.from('team_config').select('*').eq('id', 1).single(),
       supabaseAdmin
         .from('members')
         .select(
-          'id, handle_x, nickname, role, has_stationhead, accounts_count, personal_stream_goal, is_pc_helper, pc_helper_hours, is_active'
+          'id, handle_x, nickname, role, has_stationhead, accounts_count, personal_stream_goal, is_pc_helper, pc_helper_hours, is_active, family_slug, whatsapp_number, telegram_handle, spotify_name, routine_note, daily_status, daily_status_date'
         ),
       fetchAllValidCheckins(),
       supabaseAdmin
@@ -139,7 +168,12 @@ export async function GET() {
       supabaseAdmin
         .from('daily_streams')
         .select('member_id, stream_date, streams_count')
-        .gte('stream_date', CAMPAIGN_START),
+        .gte('stream_date', CAMPAIGN_START)
+        .lte('stream_date', todayBr),
+      supabaseAdmin
+        .from('families')
+        .select('slug, name, image_url, group_link, captain_handle, sort_order')
+        .order('sort_order', { ascending: true }),
     ]);
 
     config = cfgRes.data;
@@ -147,6 +181,9 @@ export async function GET() {
     rawCheckins = allCheckins;
     myCards = (cardsRes.data ?? []) as MemberCardRow[];
     allStreams = (streamsRes.data ?? []) as StreamRow[];
+    if (famRes.data && famRes.data.length > 0) {
+      families = famRes.data as FamilyDbRow[];
+    }
   }
 
   const members = allMembers.filter((m) => m.is_active !== false);
@@ -159,9 +196,13 @@ export async function GET() {
   const myCheckins = checkins.filter((c) => c.member_id === sessionMember.id);
   const packsAvailable = Math.max(0, myCheckins.length - myCards.length);
 
-  // Streams de hoje e totais da campanha
+  // Streams: hoje, ontem e acumulado total da campanha
   const todayStreamsList = allStreams.filter((s) => s.stream_date === todayBr);
   const teamStreamsToday = todayStreamsList.reduce((sum, s) => sum + (s.streams_count || 0), 0);
+  const teamStreamsYesterday = allStreams
+    .filter((s) => s.stream_date === yesterdayBr)
+    .reduce((sum, s) => sum + (s.streams_count || 0), 0);
+  const teamStreamsTotal = allStreams.reduce((sum, s) => sum + (s.streams_count || 0), 0);
   const membersStreamedToday = todayStreamsList.filter((s) => (s.streams_count || 0) > 0).length;
   const myStreamsToday =
     todayStreamsList.find((s) => s.member_id === sessionMember.id)?.streams_count ?? 0;
@@ -252,6 +293,8 @@ export async function GET() {
     }
 
     const sininhos = mine.filter((c) => c.period === 'dinamica').length;
+    const statusToday =
+      m.daily_status_date === todayBr && m.daily_status ? m.daily_status : 'ok';
 
     return {
       id: m.id,
@@ -259,6 +302,13 @@ export async function GET() {
       nickname: m.nickname,
       has_stationhead: m.has_stationhead,
       accounts_count: m.accounts_count || 1,
+      family_slug: m.family_slug ?? null,
+      whatsapp_number: m.whatsapp_number ?? null,
+      telegram_handle: m.telegram_handle ?? null,
+      spotify_name: m.spotify_name ?? null,
+      routine_note: m.routine_note ?? null,
+      daily_status: statusToday,
+      daily_status_updated_today: m.daily_status_date === todayBr,
       active_today: activeTodaySet.has(m.id),
       diurna_today: diurnaTodaySet.has(m.id),
       noturna_today: noturnaTodaySet.has(m.id),
@@ -281,11 +331,14 @@ export async function GET() {
     member: fullMember,
     meStats,
     config,
+    families,
     myCheckins,
     myCards,
     packsAvailable,
     streamsSummary: {
       teamStreamsToday,
+      teamStreamsYesterday,
+      teamStreamsTotal,
       dailyGoal: config?.daily_stream_goal || 5000,
       membersStreamedToday,
       myStreamsToday,

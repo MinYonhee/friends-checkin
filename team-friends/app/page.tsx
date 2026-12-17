@@ -37,6 +37,7 @@ import {
 } from '@/components/CollectibleCards';
 
 type Tab = 'inicio' | 'checkin' | 'ranking' | 'team' | 'perfil';
+type DailyStatusKey = 'ok' | 'busy' | 'help' | 'away';
 
 type CheckinRow = {
   id: string;
@@ -46,6 +47,15 @@ type CheckinRow = {
   accounts_used: number;
   sent_official_form: boolean;
   validation_status: 'pending' | 'approved' | 'rejected';
+};
+
+type FamilyRow = {
+  slug: string;
+  name: string;
+  image_url: string | null;
+  group_link: string | null;
+  captain_handle: string | null;
+  sort_order: number;
 };
 
 type DashboardData = {
@@ -63,6 +73,13 @@ type DashboardData = {
     personal_stream_goal?: number | null;
     is_pc_helper?: boolean;
     pc_helper_hours?: string | null;
+    family_slug?: string | null;
+    whatsapp_number?: string | null;
+    telegram_handle?: string | null;
+    spotify_name?: string | null;
+    routine_note?: string | null;
+    daily_status?: DailyStatusKey | string;
+    daily_status_date?: string | null;
   };
   meStats: {
     days_complete: number;
@@ -87,9 +104,12 @@ type DashboardData = {
     daily_notice?: string;
     daily_stream_goal?: number;
   };
+  families?: FamilyRow[];
   myCheckins: CheckinRow[];
   streamsSummary?: {
     teamStreamsToday: number;
+    teamStreamsYesterday?: number;
+    teamStreamsTotal?: number;
     dailyGoal: number;
     membersStreamedToday: number;
     myStreamsToday: number;
@@ -119,6 +139,13 @@ type DashboardData = {
     nickname: string;
     has_stationhead: boolean;
     accounts_count: number;
+    family_slug?: string | null;
+    whatsapp_number?: string | null;
+    telegram_handle?: string | null;
+    spotify_name?: string | null;
+    routine_note?: string | null;
+    daily_status?: DailyStatusKey | string;
+    daily_status_updated_today?: boolean;
     active_today: boolean;
     diurna_today?: boolean;
     noturna_today?: boolean;
@@ -150,6 +177,49 @@ const LEVELS = [
   { name: 'Lenda Rosa', days: 16 },
 ];
 
+const DAILY_STATUS_OPTIONS: Array<{
+  key: DailyStatusKey;
+  emoji: string;
+  short: string;
+  label: string;
+  pill: string;
+}> = [
+  {
+    key: 'ok',
+    emoji: '🎧',
+    short: 'Rodando',
+    label: 'Rodando normal',
+    pill: 'bg-emerald-100 text-emerald-800',
+  },
+  {
+    key: 'busy',
+    emoji: '💼',
+    short: 'Ocupada',
+    label: 'Trabalhando / estudando',
+    pill: 'bg-amber-100 text-amber-900',
+  },
+  {
+    key: 'help',
+    emoji: '🆘',
+    short: 'Ajuda',
+    label: 'Preciso de ajuda',
+    pill: 'bg-rose-100 text-rose-800',
+  },
+  {
+    key: 'away',
+    emoji: '✈️',
+    short: 'Ausente',
+    label: 'Ausente hoje',
+    pill: 'bg-neutral-200 text-neutral-700',
+  },
+];
+
+function getStatusMeta(status?: string) {
+  return (
+    DAILY_STATUS_OPTIONS.find((s) => s.key === status) ?? DAILY_STATUS_OPTIONS[0]
+  );
+}
+
 function formatBrDateTime(iso?: string | null) {
   if (!iso) return null;
   try {
@@ -178,11 +248,20 @@ function diffDaysYmd(fromYmd: string, toYmd: string) {
   return Math.round((b - a) / 86_400_000);
 }
 
+function formatEstimatedTime(totalStreams: number) {
+  const totalMinutes = Math.round(totalStreams * 2.5);
+  if (totalMinutes < 60) return `${totalMinutes} min`;
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  return mins > 0 ? `${hours.toLocaleString('pt-BR')}h ${mins}min` : `${hours.toLocaleString('pt-BR')}h`;
+}
+
 export default function TeamFriendsApp() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('checkin');
   const [rankSort, setRankSort] = useState<'days' | 'streak' | 'sininhos'>('days');
+  const [familyFilter, setFamilyFilter] = useState<string>('all');
   const [toast, setToast] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -204,6 +283,7 @@ export default function TeamFriendsApp() {
 
   const [streamsInput, setStreamsInput] = useState('');
   const [savingStreams, setSavingStreams] = useState(false);
+  const [savingStatus, setSavingStatus] = useState(false);
 
   const [profNick, setProfNick] = useState('');
   const [profSH, setProfSH] = useState(false);
@@ -211,6 +291,11 @@ export default function TeamFriendsApp() {
   const [profStreamGoal, setProfStreamGoal] = useState('');
   const [profPcHelper, setProfPcHelper] = useState(false);
   const [profPcHours, setProfPcHours] = useState('');
+  const [profFamily, setProfFamily] = useState('');
+  const [profWhatsapp, setProfWhatsapp] = useState('');
+  const [profTelegram, setProfTelegram] = useState('');
+  const [profSpotify, setProfSpotify] = useState('');
+  const [profRoutine, setProfRoutine] = useState('');
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -230,6 +315,11 @@ export default function TeamFriendsApp() {
       );
       setProfPcHelper(Boolean(json.member.is_pc_helper));
       setProfPcHours(json.member.pc_helper_hours || '');
+      setProfFamily(json.member.family_slug || '');
+      setProfWhatsapp(json.member.whatsapp_number || '');
+      setProfTelegram(json.member.telegram_handle || '');
+      setProfSpotify(json.member.spotify_name || '');
+      setProfRoutine(json.member.routine_note || '');
       const todayMine = json.streamsSummary?.myStreamsToday ?? 0;
       setStreamsInput(todayMine > 0 ? String(todayMine) : '');
     } else {
@@ -359,6 +449,26 @@ export default function TeamFriendsApp() {
     }
   }
 
+  async function handleQuickStatus(nextStatus: DailyStatusKey) {
+    if (savingStatus) return;
+    setSavingStatus(true);
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ daily_status: nextStatus }),
+      });
+      if (!res.ok) throw new Error('Erro ao atualizar status.');
+      await loadDashboard();
+      const meta = getStatusMeta(nextStatus);
+      notify(`Status de hoje: ${meta.emoji} ${meta.short}`);
+    } catch {
+      notify('Não foi possível atualizar seu status.');
+    } finally {
+      setSavingStatus(false);
+    }
+  }
+
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     const res = await fetch('/api/auth', {
@@ -371,6 +481,11 @@ export default function TeamFriendsApp() {
         personal_stream_goal: profStreamGoal ? Number(profStreamGoal) : null,
         is_pc_helper: profPcHelper,
         pc_helper_hours: profPcHours,
+        family_slug: profFamily || null,
+        whatsapp_number: profWhatsapp,
+        telegram_handle: profTelegram,
+        spotify_name: profSpotify,
+        routine_note: profRoutine,
       }),
     });
     if (res.ok) {
@@ -386,16 +501,32 @@ export default function TeamFriendsApp() {
     setData(null);
   }
 
+  const familiesList = useMemo(() => data?.families ?? [], [data]);
+  const familyNameMap = useMemo(() => {
+    const map = new Map<string, FamilyRow>();
+    for (const f of familiesList) map.set(f.slug, f);
+    return map;
+  }, [familiesList]);
+
+  const filteredTeamMembers = useMemo(() => {
+    if (!data) return [];
+    if (familyFilter === 'all') return data.ranking;
+    if (familyFilter === 'none') return data.ranking.filter((m) => !m.family_slug);
+    return data.ranking.filter((m) => m.family_slug === familyFilter);
+  }, [data, familyFilter]);
+
   function copyWhatsAppSummary() {
     if (!data) return;
     const { teamSummary, config, streamsSummary } = data;
     const scoreTime = formatBrDateTime(config.score_updated_at);
     const hasFormsMetric = typeof teamSummary.formsToday === 'number';
+    const totalAcc = streamsSummary?.teamStreamsTotal ?? 0;
+
     const lines = [
       `🩷 *RESUMO TEAM FRI(END)S* (${formatDayMonth(data.today)})`,
       `📊 Placar de referência: FRI(END)S ${config.score_friends} x ${config.score_slow_dancing} Slow Dancing${scoreTime ? ` (atualizado ${scoreTime})` : ''}`,
-      streamsSummary && streamsSummary.teamStreamsToday > 0
-        ? `🎵 Streams registrados hoje no site: *${streamsSummary.teamStreamsToday.toLocaleString('pt-BR')} / ${streamsSummary.dailyGoal.toLocaleString('pt-BR')}* (${streamsSummary.membersStreamedToday} pessoas)`
+      streamsSummary && (streamsSummary.teamStreamsToday > 0 || totalAcc > 0)
+        ? `🎵 Streams hoje: *${streamsSummary.teamStreamsToday.toLocaleString('pt-BR')} / ${streamsSummary.dailyGoal.toLocaleString('pt-BR')}* (${streamsSummary.membersStreamedToday} pessoas) | Acumulado: *${totalAcc.toLocaleString('pt-BR')}* (~${formatEstimatedTime(totalAcc)})`
         : null,
       `✅ Ativos hoje: *${teamSummary.activeToday}/${teamSummary.capacity}* (${teamSummary.accountsActiveToday} ${teamSummary.accountsActiveToday === 1 ? 'conta rodando' : 'contas rodando'})`,
       `☀️ Diurna hoje: *${teamSummary.diurnaToday}* | 🌙 Noturna: *${teamSummary.noturnaRecent}*${hasFormsMetric ? ` | 📝 Forms: *${teamSummary.formsToday}*` : ''}`,
@@ -410,6 +541,67 @@ export default function TeamFriendsApp() {
 
     navigator.clipboard.writeText(lines);
     notify('Resumo copiado para colar no WhatsApp/Telegram 📋');
+  }
+
+  function copyRoundFeedback() {
+    if (!data) return;
+    const scopeName =
+      familyFilter === 'all'
+        ? 'GERAL DO TIME'
+        : familyFilter === 'none'
+          ? 'SEM FAMÍLIA DEFINIDA'
+          : `FAMÍLIA ${(familyNameMap.get(familyFilter)?.name || familyFilter).toUpperCase()}`;
+
+    const total = filteredTeamMembers.length;
+    const activeCount = filteredTeamMembers.filter((m) => m.active_today).length;
+    const diurnaCount = filteredTeamMembers.filter((m) => m.diurna_today).length;
+    const noturnaCount = filteredTeamMembers.filter((m) => m.noturna_today).length;
+    const needHelp = filteredTeamMembers.filter(
+      (m) => m.daily_status_updated_today && m.daily_status === 'help'
+    );
+    const busyOrAway = filteredTeamMembers.filter(
+      (m) =>
+        m.daily_status_updated_today &&
+        (m.daily_status === 'busy' || m.daily_status === 'away')
+    );
+    const pendingList = filteredTeamMembers.filter(
+      (m) => !m.active_today && m.daily_status !== 'away'
+    );
+
+    const lines = [
+      `💜 *FEEDBACK DA RONDA — ${scopeName}* (${formatDayMonth(data.today)})`,
+      `👥 Integrantes: *${total}* | ✅ Ativas hoje: *${activeCount}/${total}*`,
+      `☀️ Diurna: *${diurnaCount}* | 🌙 Noturna: *${noturnaCount}*`,
+      needHelp.length > 0
+        ? `🆘 Precisando de ajuda (${needHelp.length}): ${needHelp.map((m) => `${m.nickname} (${m.telegram_handle || m.handle_x})`).join(', ')}`
+        : null,
+      busyOrAway.length > 0
+        ? `💼/✈️ Com rotina avisada (${busyOrAway.length}): ${busyOrAway.map((m) => `${m.nickname}`).join(', ')}`
+        : null,
+      pendingList.length > 0
+        ? `⏳ Ainda sem check-in hoje (${pendingList.length}): ${pendingList.slice(0, 15).map((m) => m.nickname).join(', ')}${pendingList.length > 15 ? '...' : ''}`
+        : '✨ Todo mundo da lista já passou por aqui hoje!',
+      `🩷 Lembrete carinhoso: qualquer travamento no Spotify, chama no grupo ou olha o Mural de PC no site!`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    navigator.clipboard.writeText(lines);
+    notify('Feedback da ronda copiado 📋');
+  }
+
+  function copyFamilyMentions() {
+    const handles = filteredTeamMembers
+      .map((m) => m.telegram_handle || m.handle_x)
+      .filter(Boolean);
+
+    if (handles.length === 0) {
+      notify('Nenhum @ encontrado nesse filtro.');
+      return;
+    }
+
+    navigator.clipboard.writeText(handles.join(' '));
+    notify(`${handles.length} @ copiados para colar no grupo 📋`);
   }
 
   const dayStatusMap = useMemo(() => {
@@ -611,6 +803,8 @@ export default function TeamFriendsApp() {
   const formsTodayCount = data.teamSummary.formsToday;
 
   const teamStreamsToday = data.streamsSummary?.teamStreamsToday ?? 0;
+  const teamStreamsYesterday = data.streamsSummary?.teamStreamsYesterday ?? 0;
+  const teamStreamsTotal = data.streamsSummary?.teamStreamsTotal ?? 0;
   const dailyStreamGoal = data.streamsSummary?.dailyGoal ?? 5000;
   const teamStreamsPct = Math.min(
     100,
@@ -619,6 +813,28 @@ export default function TeamFriendsApp() {
   const myStreamsToday = data.streamsSummary?.myStreamsToday ?? 0;
   const myStreamsTotal = data.streamsSummary?.myStreamsTotal ?? 0;
   const pcHelpers = data.pcHelpers ?? [];
+
+  const myStatusToday: DailyStatusKey =
+    data.member.daily_status_date === data.today &&
+    (data.member.daily_status === 'ok' ||
+      data.member.daily_status === 'busy' ||
+      data.member.daily_status === 'help' ||
+      data.member.daily_status === 'away')
+      ? data.member.daily_status
+      : 'ok';
+
+  const selectedFamilyObj =
+    familyFilter !== 'all' && familyFilter !== 'none'
+      ? familyNameMap.get(familyFilter)
+      : undefined;
+
+  const canSeeWhatsappFor = (memberFamilySlug?: string | null) => {
+    if (data.member.role === 'admin') return true;
+    if (!memberFamilySlug) return false;
+    const fam = familyNameMap.get(memberFamilySlug);
+    if (!fam?.captain_handle) return false;
+    return fam.captain_handle.toLowerCase() === data.member.handle_x.toLowerCase();
+  };
 
   return (
     <div className="min-h-dvh w-full pb-nav-safe px-3 pt-3 sm:pt-5 max-w-md mx-auto">
@@ -721,6 +937,42 @@ export default function TeamFriendsApp() {
               </div>
             )}
 
+            {/* Status rápido do dia (para apoio nas rondas) */}
+            <div className="rounded-2xl border border-pink-200/80 bg-pink-50/50 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#881347]">
+                  Seu status hoje
+                </p>
+                {data.member.family_slug && familyNameMap.get(data.member.family_slug) && (
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#DB2777] border border-pink-200">
+                    💜 {familyNameMap.get(data.member.family_slug)?.name}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {DAILY_STATUS_OPTIONS.map((opt) => {
+                  const active = myStatusToday === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      disabled={savingStatus}
+                      onClick={() => handleQuickStatus(opt.key)}
+                      className={`min-h-[42px] rounded-xl border px-1 py-1.5 text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition ${
+                        active
+                          ? 'border-[#5B1032] bg-[#5B1032] text-white shadow-sm'
+                          : 'border-pink-200 bg-white text-[#7A284B]'
+                      }`}
+                    >
+                      <span className="text-sm leading-none">{opt.emoji}</span>
+                      <span className="truncate max-w-full">{opt.short}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Contador de Streams + Acumulado da Campanha */}
             <div className="rounded-2xl border border-pink-200 bg-white p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#881347]">
@@ -738,6 +990,42 @@ export default function TeamFriendsApp() {
                   className="friends-stripes h-full rounded-full transition-all"
                   style={{ width: `${teamStreamsToday > 0 ? Math.max(4, teamStreamsPct) : 0}%` }}
                 />
+              </div>
+
+              {teamStreamsToday >= dailyStreamGoal && dailyStreamGoal > 0 && (
+                <p className="text-[11px] font-bold text-emerald-700">
+                  🎉 Meta de hoje batida! (+
+                  {(teamStreamsToday - dailyStreamGoal).toLocaleString('pt-BR')} acima da meta)
+                </p>
+              )}
+
+              {/* Acumulado da campanha (ontem + total + minutagem estimada) */}
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-pink-50/75 p-2.5 text-[11px] tabular-nums">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/75">
+                    Acumulado do Time
+                  </p>
+                  <p className="font-display text-base font-extrabold text-[#5B1032]">
+                    {teamStreamsTotal.toLocaleString('pt-BR')} streams
+                  </p>
+                  <p className="text-[10px] text-[#7A284B]">
+                    ⏱️ ~{formatEstimatedTime(teamStreamsTotal)} ouvidos
+                  </p>
+                </div>
+                <div className="min-w-0 border-l border-pink-200/80 pl-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/75">
+                    Ontem ({formatDayMonth(data.yesterday)})
+                  </p>
+                  <p className="font-display text-base font-extrabold text-[#DB2777]">
+                    {teamStreamsYesterday.toLocaleString('pt-BR')}
+                  </p>
+                  <p className="text-[10px] text-[#7A284B]">
+                    {data.streamsSummary?.membersStreamedToday ?? 0}{' '}
+                    {(data.streamsSummary?.membersStreamedToday ?? 0) === 1
+                      ? 'pessoa hoje'
+                      : 'pessoas hoje'}
+                  </p>
+                </div>
               </div>
 
               <form onSubmit={handleSaveStreams} className="flex items-center gap-2">
@@ -768,7 +1056,7 @@ export default function TeamFriendsApp() {
                     : ''}
                 </span>
                 <span>
-                  Seu total: <strong>{myStreamsTotal.toLocaleString('pt-BR')}</strong>
+                  Seu acumulado: <strong>{myStreamsTotal.toLocaleString('pt-BR')}</strong>
                 </span>
               </div>
             </div>
@@ -1297,6 +1585,7 @@ export default function TeamFriendsApp() {
               </div>
             </div>
 
+            {/* Mural de PC / Notebook */}
             <div className="rounded-2xl border border-pink-200 bg-pink-50/65 p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#5B1032]">
@@ -1335,98 +1624,222 @@ export default function TeamFriendsApp() {
               )}
             </div>
 
+            {/* Filtro das 9 Famílias + Ferramentas de Ronda */}
+            <div className="rounded-2xl border border-pink-200 bg-white p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-extrabold text-[#5B1032]">
+                  💜 Famílias Spotify & Rondas
+                </label>
+                {data.member.family_slug && familyFilter !== data.member.family_slug && (
+                  <button
+                    type="button"
+                    onClick={() => setFamilyFilter(data.member.family_slug || 'all')}
+                    className="text-[10px] font-bold text-[#DB2777] underline"
+                  >
+                    Ir pra minha família
+                  </button>
+                )}
+              </div>
+
+              <select
+                value={familyFilter}
+                onChange={(e) => setFamilyFilter(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl border border-pink-200 bg-pink-50/40 px-3 py-2 text-xs font-bold text-[#5B1032] outline-none focus:border-[#DB2777]"
+              >
+                <option value="all">Todas as famílias ({data.ranking.length})</option>
+                {familiesList.map((fam) => {
+                  const count = data.ranking.filter((m) => m.family_slug === fam.slug).length;
+                  return (
+                    <option key={fam.slug} value={fam.slug}>
+                      {fam.name} ({count})
+                    </option>
+                  );
+                })}
+                <option value="none">
+                  Sem família definida ({data.ranking.filter((m) => !m.family_slug).length})
+                </option>
+              </select>
+
+              {selectedFamilyObj && (
+                <div className="rounded-xl bg-pink-50/75 px-3 py-2 text-[11px] text-[#7A284B] flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Capitã:{' '}
+                    <strong>{selectedFamilyObj.captain_handle || 'A definir no /admin'}</strong>
+                  </span>
+                  {selectedFamilyObj.group_link && (
+                    <a
+                      href={selectedFamilyObj.group_link}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-[#DB2777] underline"
+                    >
+                      Abrir grupo <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={copyRoundFeedback}
+                  className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-pink-100 px-2.5 py-2 text-[11px] font-bold text-[#5B1032] active:scale-[0.98]"
+                >
+                  <Copy className="w-3.5 h-3.5 shrink-0" /> Feedback Ronda
+                </button>
+                <button
+                  type="button"
+                  onClick={copyFamilyMentions}
+                  className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-pink-200 bg-white px-2.5 py-2 text-[11px] font-bold text-[#881347] active:scale-[0.98]"
+                >
+                  <Copy className="w-3.5 h-3.5 shrink-0" /> Copiar @s
+                </button>
+              </div>
+            </div>
+
             <button
               onClick={copyWhatsAppSummary}
               className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5B1032] px-3 py-3 text-xs font-bold text-white text-center leading-tight active:scale-[0.99]"
             >
-              <Copy className="w-4 h-4 shrink-0" /> Copiar resumo pro WhatsApp/Telegram
+              <Copy className="w-4 h-4 shrink-0" /> Copiar resumo geral pro WhatsApp/Telegram
             </button>
 
             <div className="flex flex-wrap gap-2 text-[10px] font-semibold text-[#9D174D]/80">
               <span>☀️ Diurna</span>
               <span>🌙 Noturna</span>
               <span>🔔 Dinâmica</span>
-              <span>📝 Forms oficial</span>
+              <span>📝 Forms</span>
+              <span>🎧/💼/🆘/✈️ Status</span>
             </div>
 
-            <div className="space-y-2 sm:max-h-[300px] sm:overflow-y-auto sm:pr-1">
-              {data.ranking.map((m) => {
-                const hasDetailedFlags =
-                  typeof m.diurna_today === 'boolean' ||
-                  typeof m.noturna_today === 'boolean' ||
-                  typeof m.dinamica_today === 'boolean';
+            <div className="space-y-2 sm:max-h-[340px] sm:overflow-y-auto sm:pr-1">
+              {filteredTeamMembers.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-pink-200 bg-white/70 p-4 text-center text-xs text-[#9D174D]/75">
+                  Nenhuma integrante nessa família ainda.
+                </p>
+              ) : (
+                filteredTeamMembers.map((m) => {
+                  const hasDetailedFlags =
+                    typeof m.diurna_today === 'boolean' ||
+                    typeof m.noturna_today === 'boolean' ||
+                    typeof m.dinamica_today === 'boolean';
+                  const st = getStatusMeta(m.daily_status);
+                  const famName = m.family_slug ? familyNameMap.get(m.family_slug)?.name : null;
+                  const showWpp = Boolean(m.whatsapp_number) && canSeeWhatsappFor(m.family_slug);
 
-                return (
-                  <div
-                    key={m.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-pink-100 bg-white px-3 py-2.5 text-xs min-w-0"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold text-[#5B1032] truncate">
-                        {m.nickname}{' '}
-                        {m.has_stationhead && (
-                          <span className="ml-1 rounded bg-pink-100 px-1.5 py-0.5 text-[10px] text-[#9D174D]">
-                            SH
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-[11px] text-[#9D174D]/70 truncate">
-                        {m.handle_x} • {m.accounts_count}{' '}
-                        {m.accounts_count === 1 ? 'conta' : 'contas'}
-                      </p>
-                    </div>
+                  return (
+                    <div
+                      key={m.id}
+                      className="rounded-xl border border-pink-100 bg-white px-3 py-2.5 text-xs space-y-1.5 min-w-0"
+                    >
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#5B1032] truncate">
+                            {m.nickname}{' '}
+                            {m.has_stationhead && (
+                              <span className="ml-1 rounded bg-pink-100 px-1.5 py-0.5 text-[10px] text-[#9D174D]">
+                                SH
+                              </span>
+                            )}
+                            {m.daily_status_updated_today && (
+                              <span
+                                title={st.label}
+                                className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${st.pill}`}
+                              >
+                                {st.emoji} {st.short}
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-[#9D174D]/75 truncate">
+                            {m.handle_x}
+                            {m.telegram_handle ? ` • TG ${m.telegram_handle}` : ''} •{' '}
+                            {m.accounts_count} {m.accounts_count === 1 ? 'conta' : 'contas'}
+                          </p>
+                        </div>
 
-                    <div className="shrink-0 flex items-center gap-1">
-                      {hasDetailedFlags && m.active_today ? (
-                        <>
-                          {m.diurna_today && (
+                        <div className="shrink-0 flex items-center gap-1">
+                          {hasDetailedFlags && m.active_today ? (
+                            <>
+                              {m.diurna_today && (
+                                <span
+                                  title="Diurna enviada hoje"
+                                  className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px]"
+                                >
+                                  ☀️
+                                </span>
+                              )}
+                              {m.noturna_today && (
+                                <span
+                                  title="Noturna enviada"
+                                  className="rounded-full bg-pink-100 px-1.5 py-0.5 text-[11px]"
+                                >
+                                  🌙
+                                </span>
+                              )}
+                              {m.dinamica_today && (
+                                <span
+                                  title="Dinâmica enviada hoje"
+                                  className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px]"
+                                >
+                                  🔔
+                                </span>
+                              )}
+                              {m.sent_form_today && (
+                                <span
+                                  title="Enviou no formulário oficial hoje"
+                                  className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px]"
+                                >
+                                  📝
+                                </span>
+                              )}
+                            </>
+                          ) : (
                             <span
-                              title="Diurna enviada hoje"
-                              className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px]"
+                              className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                                m.active_today
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : 'bg-pink-100 text-[#9D174D]'
+                              }`}
                             >
-                              ☀️
+                              {m.active_today ? 'On hoje' : 'Pendente'}
                             </span>
                           )}
-                          {m.noturna_today && (
-                            <span
-                              title="Noturna enviada"
-                              className="rounded-full bg-pink-100 px-1.5 py-0.5 text-[11px]"
-                            >
-                              🌙
+                        </div>
+                      </div>
+
+                      {(famName || m.spotify_name || m.routine_note || showWpp) && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-pink-50 text-[10px] text-[#7A284B]">
+                          {famName && (
+                            <span className="rounded-full bg-pink-50 px-2 py-0.5 font-semibold text-[#881347]">
+                              💜 {famName}
                             </span>
                           )}
-                          {m.dinamica_today && (
-                            <span
-                              title="Dinâmica enviada hoje"
-                              className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px]"
-                            >
-                              🔔
+                          {m.spotify_name && (
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">
+                              🎧 {m.spotify_name}
                             </span>
                           )}
-                          {m.sent_form_today && (
-                            <span
-                              title="Enviou no formulário oficial hoje"
-                              className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px]"
+                          {showWpp && m.whatsapp_number && (
+                            <a
+                              href={`https://wa.me/${m.whatsapp_number.length <= 11 ? `55${m.whatsapp_number}` : m.whatsapp_number}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-full bg-emerald-100 px-2 py-0.5 font-bold text-emerald-900 underline"
                             >
-                              📝
+                              💬 WhatsApp
+                            </a>
+                          )}
+                          {m.routine_note && (
+                            <span className="w-full text-[#7A284B]/85 leading-snug">
+                              🗓️ {m.routine_note}
                             </span>
                           )}
-                        </>
-                      ) : (
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                            m.active_today
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-pink-100 text-[#9D174D]'
-                          }`}
-                        >
-                          {m.active_today ? 'On hoje' : 'Pendente'}
-                        </span>
+                        </div>
                       )}
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
         )}
@@ -1458,6 +1871,25 @@ export default function TeamFriendsApp() {
                 />
               </div>
 
+              {/* Família Spotify */}
+              <div className="min-w-0">
+                <label className="text-xs font-bold text-[#881347]">
+                  Minha Família Spotify (opcional)
+                </label>
+                <select
+                  value={profFamily}
+                  onChange={(e) => setProfFamily(e.target.value)}
+                  className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-sm text-[#5B1032]"
+                >
+                  <option value="">Ainda sem família definida</option>
+                  {familiesList.map((fam) => (
+                    <option key={fam.slug} value={fam.slug}>
+                      💜 {fam.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="grid grid-cols-2 gap-2.5 min-w-0">
                 <div className="min-w-0">
                   <label className="text-xs font-bold text-[#881347]">Contas Spotify</label>
@@ -1484,6 +1916,62 @@ export default function TeamFriendsApp() {
                     className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-base"
                   />
                 </div>
+              </div>
+
+              {/* Contatos opcionais */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
+                <div className="min-w-0">
+                  <label className="text-xs font-bold text-[#881347]">
+                    @ do Telegram (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="@seutelegram"
+                    value={profTelegram}
+                    onChange={(e) => setProfTelegram(e.target.value)}
+                    className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="text-xs font-bold text-[#881347]">
+                    Nome no Spotify (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Bea • V"
+                    value={profSpotify}
+                    onChange={(e) => setProfSpotify(e.target.value)}
+                    className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="min-w-0">
+                <label className="text-xs font-bold text-[#881347]">
+                  WhatsApp com DDD (opcional — visível só para Admin/Capitã)
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="Ex: 81999998888"
+                  value={profWhatsapp}
+                  onChange={(e) => setProfWhatsapp(e.target.value)}
+                  className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-sm"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <label className="text-xs font-bold text-[#881347]">
+                  Rotina / horários de stream (opcional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  placeholder="Ex: Consigo diurna à tarde e noturna no PC"
+                  value={profRoutine}
+                  onChange={(e) => setProfRoutine(e.target.value)}
+                  className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-sm"
+                />
               </div>
 
               <label className="flex items-center gap-3 rounded-2xl border border-pink-200 bg-pink-50/70 p-3.5 text-xs font-semibold text-[#5B1032] leading-snug">

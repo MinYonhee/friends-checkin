@@ -28,6 +28,11 @@ function normalizeTelegram(raw: unknown): string | null {
   return clean ? `@${clean}` : null;
 }
 
+function normalizeWhatsapp(raw: unknown): string | null {
+  const digits = String(raw ?? '').replace(/\D/g, '').slice(0, 15);
+  return digits.length >= 8 ? digits : null;
+}
+
 export async function POST(req: Request) {
   const body = await req.json();
   const handle = normalizeHandle(body.handle_x ?? '');
@@ -138,7 +143,7 @@ export async function PATCH(req: Request) {
     updates.accounts_count = Math.max(1, Math.min(20, Number(body.accounts_count) || 1));
   }
 
-  // Bloco 3C: Mural de PC e Meta pessoal de streams
+  // Mural de PC e Meta pessoal de streams
   if ('is_pc_helper' in body) {
     updates.is_pc_helper = Boolean(body.is_pc_helper);
   }
@@ -157,9 +162,12 @@ export async function PATCH(req: Request) {
     }
   }
 
-  // Bloco 3B: Família, contatos, rotina e status rápido do dia
+  // Família, contatos (WhatsApp, Telegram, Spotify), rotina e status rápido do dia
   if ('family_slug' in body) {
     updates.family_slug = String(body.family_slug ?? '').trim().slice(0, 60) || null;
+  }
+  if ('whatsapp_number' in body) {
+    updates.whatsapp_number = normalizeWhatsapp(body.whatsapp_number);
   }
   if ('telegram_handle' in body) {
     updates.telegram_handle = normalizeTelegram(body.telegram_handle);
