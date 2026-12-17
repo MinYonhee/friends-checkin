@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Bell,
+  BookOpen,
+  Calendar,
   Check,
   CheckCircle2,
   Clock,
@@ -15,6 +17,7 @@ import {
   Moon,
   Radio,
   Shield,
+  Sparkles,
   Star,
   Sun,
   Trophy,
@@ -24,6 +27,11 @@ import {
 } from 'lucide-react';
 import { compressPrint } from '@/lib/compressPrint';
 import { InAppBrowserBanner } from '@/components/InAppBrowserBanner';
+import { QuickGuideModal } from '@/components/QuickGuideModal';
+import {
+  CollectibleCardsSection,
+  computeCollectibleCards,
+} from '@/components/CollectibleCards';
 
 type Tab = 'inicio' | 'checkin' | 'ranking' | 'team' | 'perfil';
 
@@ -80,6 +88,7 @@ type DashboardData = {
     accountsActiveToday: number;
     stationheadReady: number;
     dynamicPrintsCount: number;
+    formsToday?: number;
   };
   ranking: Array<{
     id: string;
@@ -88,6 +97,10 @@ type DashboardData = {
     has_stationhead: boolean;
     accounts_count: number;
     active_today: boolean;
+    diurna_today?: boolean;
+    noturna_today?: boolean;
+    dinamica_today?: boolean;
+    sent_form_today?: boolean;
     days_complete: number;
     days_active: number;
     streak: number;
@@ -96,6 +109,15 @@ type DashboardData = {
 };
 
 const CAMPAIGN_START = '2026-12-14';
+
+const SURPRISE_DYNAMIC_DATES = [
+  '2026-12-14',
+  '2026-12-17',
+  '2026-12-20',
+  '2026-12-23',
+  '2026-12-26',
+];
+const SURPRISE_DYNAMIC_SET = new Set(SURPRISE_DYNAMIC_DATES);
 
 const LEVELS = [
   { name: 'Ouvinte', days: 0 },
@@ -125,12 +147,21 @@ function formatDayMonth(dateStr: string) {
   return `${d}/${m}`;
 }
 
+function diffDaysYmd(fromYmd: string, toYmd: string) {
+  const [fy, fm, fd] = fromYmd.split('-').map(Number);
+  const [ty, tm, td] = toYmd.split('-').map(Number);
+  const a = Date.UTC(fy, fm - 1, fd);
+  const b = Date.UTC(ty, tm - 1, td);
+  return Math.round((b - a) / 86_400_000);
+}
+
 export default function TeamFriendsApp() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('checkin');
   const [rankSort, setRankSort] = useState<'days' | 'streak' | 'sininhos'>('days');
   const [toast, setToast] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const [handleInput, setHandleInput] = useState('');
   const [pinInput, setPinInput] = useState('');
@@ -286,11 +317,12 @@ export default function TeamFriendsApp() {
     if (!data) return;
     const { teamSummary, config } = data;
     const scoreTime = formatBrDateTime(config.score_updated_at);
+    const hasFormsMetric = typeof teamSummary.formsToday === 'number';
     const lines = [
       `🩷 *RESUMO TEAM FRI(END)S* (${formatDayMonth(data.today)})`,
       `📊 Placar de referência: FRI(END)S ${config.score_friends} x ${config.score_slow_dancing} Slow Dancing${scoreTime ? ` (atualizado ${scoreTime})` : ''}`,
       `✅ Ativos hoje: *${teamSummary.activeToday}/${teamSummary.capacity}* (${teamSummary.accountsActiveToday} ${teamSummary.accountsActiveToday === 1 ? 'conta rodando' : 'contas rodando'})`,
-      `☀️ Diurna hoje: *${teamSummary.diurnaToday}* | 🌙 Noturna: *${teamSummary.noturnaRecent}*`,
+      `☀️ Diurna hoje: *${teamSummary.diurnaToday}* | 🌙 Noturna: *${teamSummary.noturnaRecent}*${hasFormsMetric ? ` | 📝 Forms: *${teamSummary.formsToday}*` : ''}`,
       `🎧 Prontos na Stationhead: *${teamSummary.stationheadReady}*`,
       config.dynamic_active
         ? `🚨 *DINÂMICA ON:* ${teamSummary.dynamicPrintsCount}/${config.dynamic_goal} prints enviados!`
@@ -349,6 +381,36 @@ export default function TeamFriendsApp() {
       return b.days_complete - a.days_complete || b.streak - a.streak;
     });
   }, [data, rankSort]);
+
+  const nextDynamicInfo = useMemo(() => {
+    if (!data) return null;
+    const nextDate = SURPRISE_DYNAMIC_DATES.find((d) => d >= data.today);
+    if (!nextDate) return null;
+    const diff = diffDaysYmd(data.today, nextDate);
+    return {
+      date: nextDate,
+      diff,
+      label:
+        diff === 0
+          ? 'HOJE • 17h às 20h'
+          : diff === 1
+            ? `Amanhã (${formatDayMonth(nextDate)}) • 17h às 20h`
+            : `Em ${diff} dias (${formatDayMonth(nextDate)}) • 17h às 20h`,
+    };
+  }, [data]);
+
+  const cardsProgress = useMemo(() => {
+    if (!data) return { unlocked: 0, total: 8 };
+    const list = computeCollectibleCards({
+      checkins: data.myCheckins,
+      daysComplete: data.meStats?.days_complete ?? 0,
+      streak: data.meStats?.streak ?? 0,
+      sininhos: data.meStats?.sininhos ?? 0,
+      accountsCount: data.member.accounts_count || 1,
+      hasStationhead: data.member.has_stationhead,
+    });
+    return { unlocked: list.filter((c) => c.unlocked).length, total: list.length };
+  }, [data]);
 
   if (loading) {
     return (
@@ -470,6 +532,7 @@ export default function TeamFriendsApp() {
   const playlistsUpdatedLabel = formatBrDateTime(data.config.playlists_updated_at);
   const decDays = Array.from({ length: 31 }, (_, i) => i + 1);
   const modalDayInfo = modalDay ? dayStatusMap.get(modalDay) : undefined;
+  const formsTodayCount = data.teamSummary.formsToday;
 
   return (
     <div className="min-h-dvh w-full pb-nav-safe px-3 pt-3 sm:pt-5 max-w-md mx-auto">
@@ -563,6 +626,53 @@ export default function TeamFriendsApp() {
                 </Link>
               )}
             </div>
+
+            {/* Agenda fixa das Dinâmicas Surpresa */}
+            {nextDynamicInfo && (
+              <div
+                className={`rounded-2xl border p-3.5 space-y-2 ${
+                  nextDynamicInfo.diff === 0
+                    ? 'border-amber-400 bg-amber-50'
+                    : 'border-pink-200 bg-white'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#881347]">
+                    <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    Próxima Dinâmica Surpresa
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                      nextDynamicInfo.diff === 0
+                        ? 'bg-amber-500 text-white'
+                        : 'bg-amber-100 text-amber-900'
+                    }`}
+                  >
+                    {nextDynamicInfo.label}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {SURPRISE_DYNAMIC_DATES.map((d) => {
+                    const isPast = d < data.today;
+                    const isNext = d === nextDynamicInfo.date;
+                    return (
+                      <span
+                        key={d}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                          isNext
+                            ? 'bg-[#5B1032] text-white'
+                            : isPast
+                              ? 'bg-pink-100/70 text-[#9D174D]/50 line-through'
+                              : 'bg-pink-50 text-[#881347] border border-pink-200'
+                        }`}
+                      >
+                        🔔 {formatDayMonth(d)}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Placar com aviso de atualização manual */}
             <div className="rounded-2xl border border-pink-200/70 bg-pink-50/70 p-3.5 sm:p-4 space-y-2.5">
@@ -685,12 +795,25 @@ export default function TeamFriendsApp() {
                 )}
               </div>
 
+              {/* Botão Guia Rápido */}
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                className="w-full min-h-[46px] flex items-center justify-between gap-2 rounded-2xl border border-pink-200 bg-pink-50/80 px-4 py-3 text-xs font-bold text-[#5B1032] active:scale-[0.99]"
+              >
+                <span className="inline-flex items-center gap-2 truncate">
+                  <BookOpen className="w-4 h-4 text-[#DB2777] shrink-0" />
+                  💡 Guia rápido: anti-pausa, Musicat e regras
+                </span>
+                <span className="shrink-0 text-[#DB2777]">Abrir →</span>
+              </button>
+
               {data.config.official_form_url && (
                 <a
                   href={data.config.official_form_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="min-h-[48px] flex items-center justify-between gap-2 rounded-2xl border border-[#DB2777]/30 bg-white px-4 py-3 text-xs font-bold text-[#881347] active:scale-[0.99]"
+                  className="min-h-[46px] flex items-center justify-between gap-2 rounded-2xl border border-[#DB2777]/30 bg-white px-4 py-3 text-xs font-bold text-[#881347] active:scale-[0.99]"
                 >
                   <span className="truncate">📌 Formulário Oficial (reserva caso dê erro)</span>
                   <ExternalLink className="w-4 h-4 shrink-0" />
@@ -714,9 +837,14 @@ export default function TeamFriendsApp() {
               <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-[#5B1032]">
                 Meus dias
               </h1>
-              <span className="font-display text-xs font-extrabold tracking-wide text-[#DB2777] shrink-0">
-                FRI(END)S
-              </span>
+              <button
+                type="button"
+                onClick={() => setTab('perfil')}
+                className="inline-flex items-center gap-1 rounded-full bg-pink-100 px-2.5 py-1 text-[11px] font-bold text-[#881347] active:scale-95 shrink-0"
+              >
+                <Sparkles className="w-3 h-3 text-[#DB2777]" />
+                {cardsProgress.unlocked}/{cardsProgress.total} cards
+              </button>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-2.5 text-[11px] text-emerald-950">
@@ -772,6 +900,7 @@ export default function TeamFriendsApp() {
                   const dateStr = `2026-12-${String(day).padStart(2, '0')}`;
                   const isActiveWindow = day >= 14 && day <= 29;
                   const isFuture = dateStr > data.today;
+                  const isScheduledDynamic = SURPRISE_DYNAMIC_SET.has(dateStr);
                   const info = dayStatusMap.get(dateStr);
                   const isToday = dateStr === data.today;
 
@@ -779,9 +908,21 @@ export default function TeamFriendsApp() {
                     return (
                       <div
                         key={day}
-                        className="aspect-square min-h-[34px] sm:min-h-[38px] flex items-center justify-center text-xs tabular-nums text-pink-900/25"
+                        title={
+                          isScheduledDynamic
+                            ? 'Dinâmica Surpresa agendada (17h–20h)'
+                            : undefined
+                        }
+                        className={`relative aspect-square min-h-[34px] sm:min-h-[38px] flex flex-col items-center justify-center text-xs tabular-nums ${
+                          isScheduledDynamic && isActiveWindow
+                            ? 'rounded-xl sm:rounded-2xl border border-amber-300/80 bg-amber-50/60 font-bold text-amber-800/80'
+                            : 'text-pink-900/25'
+                        }`}
                       >
-                        {day}
+                        <span>{day}</span>
+                        {isScheduledDynamic && isActiveWindow && (
+                          <Bell className="w-2.5 h-2.5 text-amber-500" />
+                        )}
                       </div>
                     );
                   }
@@ -793,7 +934,9 @@ export default function TeamFriendsApp() {
                         ? 'bg-pink-50 border-pink-400 text-[#5B1032]'
                         : info?.status === 'dinamica'
                           ? 'bg-amber-50 border-amber-400 text-[#5B1032]'
-                          : 'bg-white border-pink-200/90 border-dashed text-[#881347]';
+                          : isScheduledDynamic
+                            ? 'bg-amber-50/40 border-amber-300 border-dashed text-[#881347]'
+                            : 'bg-white border-pink-200/90 border-dashed text-[#881347]';
 
                   return (
                     <button
@@ -815,10 +958,16 @@ export default function TeamFriendsApp() {
                       {info?.status === 'dinamica' && (
                         <Bell className="w-3 h-3 text-amber-500" />
                       )}
-                      {info?.hasDinamica && info.status !== 'dinamica' && (
+                      {(info?.hasDinamica || isScheduledDynamic) && info?.status !== 'dinamica' && (
                         <span
-                          title="Teve dinâmica neste dia"
-                          className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-amber-400"
+                          title={
+                            info?.hasDinamica
+                              ? 'Dinâmica registrada neste dia'
+                              : 'Dia de Dinâmica Surpresa (17h–20h)'
+                          }
+                          className={`absolute top-1 right-1 h-1.5 w-1.5 rounded-full ${
+                            info?.hasDinamica ? 'bg-amber-500' : 'bg-amber-300'
+                          }`}
                         />
                       )}
                     </button>
@@ -837,7 +986,7 @@ export default function TeamFriendsApp() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-3 w-3 rounded border-2 border-amber-400 bg-amber-50 shrink-0" />
-                  só dinâmica
+                  🔔 dinâmica (14, 17, 20, 23, 26)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-3 w-3 rounded border-2 border-dashed border-pink-300 bg-white shrink-0" />
@@ -870,9 +1019,14 @@ export default function TeamFriendsApp() {
         {/* ABA 3: RANKING */}
         {tab === 'ranking' && (
           <div className="space-y-4 min-w-0">
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032]">
-              Ranking FRI(END)S
-            </h1>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032]">
+                Ranking FRI(END)S
+              </h1>
+              <span className="shrink-0 rounded-full bg-pink-100 px-2.5 py-1 text-[10px] font-bold text-[#881347]">
+                🔒 Uso interno
+              </span>
+            </div>
 
             <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-pink-100/80 p-1 text-xs font-bold">
               {(
@@ -966,9 +1120,15 @@ export default function TeamFriendsApp() {
                 </p>
               </div>
               <div className="flex flex-col justify-between gap-1.5 min-w-0 rounded-2xl border border-pink-100 bg-white p-3">
-                <p className="font-bold text-[#5B1032] leading-snug">📱 Contas ativas hoje</p>
+                <p className="font-bold text-[#5B1032] leading-snug">
+                  {typeof formsTodayCount === 'number'
+                    ? '📝 Forms oficiais hoje'
+                    : '📱 Contas ativas hoje'}
+                </p>
                 <p className="font-display text-lg sm:text-xl font-extrabold text-[#DB2777] tabular-nums">
-                  {data.teamSummary.accountsActiveToday} / {data.teamSummary.totalRegisteredAccounts}
+                  {typeof formsTodayCount === 'number'
+                    ? `${formsTodayCount} ${formsTodayCount === 1 ? 'envio' : 'envios'}`
+                    : `${data.teamSummary.accountsActiveToday} / ${data.teamSummary.totalRegisteredAccounts}`}
                 </p>
               </div>
             </div>
@@ -980,104 +1140,172 @@ export default function TeamFriendsApp() {
               <Copy className="w-4 h-4 shrink-0" /> Copiar resumo pro WhatsApp/Telegram
             </button>
 
+            <div className="flex flex-wrap gap-2 text-[10px] font-semibold text-[#9D174D]/80">
+              <span>☀️ Diurna</span>
+              <span>🌙 Noturna</span>
+              <span>🔔 Dinâmica</span>
+              <span>📝 Forms oficial</span>
+            </div>
+
             <div className="space-y-2 sm:max-h-[300px] sm:overflow-y-auto sm:pr-1">
-              {data.ranking.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-pink-100 bg-white px-3 py-2.5 text-xs min-w-0"
-                >
-                  <div className="min-w-0">
-                    <p className="font-bold text-[#5B1032] truncate">
-                      {m.nickname}{' '}
-                      {m.has_stationhead && (
-                        <span className="ml-1 rounded bg-pink-100 px-1.5 py-0.5 text-[10px] text-[#9D174D]">
-                          SH
+              {data.ranking.map((m) => {
+                const hasDetailedFlags =
+                  typeof m.diurna_today === 'boolean' ||
+                  typeof m.noturna_today === 'boolean' ||
+                  typeof m.dinamica_today === 'boolean';
+
+                return (
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-pink-100 bg-white px-3 py-2.5 text-xs min-w-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#5B1032] truncate">
+                        {m.nickname}{' '}
+                        {m.has_stationhead && (
+                          <span className="ml-1 rounded bg-pink-100 px-1.5 py-0.5 text-[10px] text-[#9D174D]">
+                            SH
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-[#9D174D]/70 truncate">
+                        {m.handle_x} • {m.accounts_count}{' '}
+                        {m.accounts_count === 1 ? 'conta' : 'contas'}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0 flex items-center gap-1">
+                      {hasDetailedFlags && m.active_today ? (
+                        <>
+                          {m.diurna_today && (
+                            <span
+                              title="Diurna enviada hoje"
+                              className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px]"
+                            >
+                              ☀️
+                            </span>
+                          )}
+                          {m.noturna_today && (
+                            <span
+                              title="Noturna enviada"
+                              className="rounded-full bg-pink-100 px-1.5 py-0.5 text-[11px]"
+                            >
+                              🌙
+                            </span>
+                          )}
+                          {m.dinamica_today && (
+                            <span
+                              title="Dinâmica enviada hoje"
+                              className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px]"
+                            >
+                              🔔
+                            </span>
+                          )}
+                          {m.sent_form_today && (
+                            <span
+                              title="Enviou no formulário oficial hoje"
+                              className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px]"
+                            >
+                              📝
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                            m.active_today
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-pink-100 text-[#9D174D]'
+                          }`}
+                        >
+                          {m.active_today ? 'On hoje' : 'Pendente'}
                         </span>
                       )}
-                    </p>
-                    <p className="text-[11px] text-[#9D174D]/70 truncate">
-                      {m.handle_x} • {m.accounts_count}{' '}
-                      {m.accounts_count === 1 ? 'conta' : 'contas'}
-                    </p>
+                    </div>
                   </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                      m.active_today
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-pink-100 text-[#9D174D]'
-                    }`}
-                  >
-                    {m.active_today ? 'On hoje' : 'Pendente'}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
 
         {/* ABA 5: PERFIL */}
         {tab === 'perfil' && (
-          <form onSubmit={handleSaveProfile} className="space-y-4 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032]">
-                Meu Perfil
-              </h1>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="shrink-0 min-h-[36px] inline-flex items-center gap-1 px-2 text-xs font-bold text-rose-600"
-              >
-                <LogOut className="w-3.5 h-3.5" /> Sair
+          <div className="space-y-5 min-w-0">
+            <form onSubmit={handleSaveProfile} className="space-y-4 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#5B1032]">
+                  Meu Perfil
+                </h1>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="shrink-0 min-h-[36px] inline-flex items-center gap-1 px-2 text-xs font-bold text-rose-600"
+                >
+                  <LogOut className="w-3.5 h-3.5" /> Sair
+                </button>
+              </div>
+
+              <p className="text-xs font-bold text-[#DB2777] truncate">{data.member.handle_x}</p>
+
+              <div className="min-w-0">
+                <label className="text-xs font-bold text-[#881347]">Apelido</label>
+                <input
+                  value={profNick}
+                  onChange={(e) => setProfNick(e.target.value)}
+                  className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-base"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <label className="text-xs font-bold text-[#881347]">Quantas contas você usa?</label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={20}
+                  value={profAccounts}
+                  onChange={(e) => setProfAccounts(e.target.value)}
+                  className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-base"
+                />
+              </div>
+
+              <label className="flex items-center gap-3 rounded-2xl border border-pink-200 bg-pink-50/70 p-3.5 text-xs font-semibold text-[#5B1032] leading-snug">
+                <input
+                  type="checkbox"
+                  checked={profSH}
+                  onChange={(e) => setProfSH(e.target.checked)}
+                  className="h-5 w-5 accent-[#DB2777] shrink-0"
+                />
+                Tenho conta ativa na Stationhead para dinâmicas surpresa
+              </label>
+
+              <button className="w-full min-h-[48px] rounded-2xl bg-[#5B1032] py-3 text-sm font-bold text-white active:scale-[0.99]">
+                Salvar alterações
               </button>
-            </div>
 
-            <p className="text-xs font-bold text-[#DB2777] truncate">{data.member.handle_x}</p>
+              {data.member.role === 'admin' && (
+                <Link
+                  href="/admin"
+                  className="min-h-[46px] flex items-center justify-center w-full rounded-2xl border border-[#881347] px-3 py-2.5 text-xs font-bold text-[#881347] text-center"
+                >
+                  Abrir Painel da Coordenação (/admin)
+                </Link>
+              )}
+            </form>
 
-            <div className="min-w-0">
-              <label className="text-xs font-bold text-[#881347]">Apelido</label>
-              <input
-                value={profNick}
-                onChange={(e) => setProfNick(e.target.value)}
-                className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-base"
-              />
-            </div>
-
-            <div className="min-w-0">
-              <label className="text-xs font-bold text-[#881347]">Quantas contas você usa?</label>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={20}
-                value={profAccounts}
-                onChange={(e) => setProfAccounts(e.target.value)}
-                className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-base"
-              />
-            </div>
-
-            <label className="flex items-center gap-3 rounded-2xl border border-pink-200 bg-pink-50/70 p-3.5 text-xs font-semibold text-[#5B1032] leading-snug">
-              <input
-                type="checkbox"
-                checked={profSH}
-                onChange={(e) => setProfSH(e.target.checked)}
-                className="h-5 w-5 accent-[#DB2777] shrink-0"
-              />
-              Tenho conta ativa na Stationhead para dinâmicas surpresa
-            </label>
-
-            <button className="w-full min-h-[48px] rounded-2xl bg-[#5B1032] py-3 text-sm font-bold text-white active:scale-[0.99]">
-              Salvar alterações
-            </button>
-
-            {data.member.role === 'admin' && (
-              <Link
-                href="/admin"
-                className="min-h-[46px] flex items-center justify-center w-full rounded-2xl border border-[#881347] px-3 py-2.5 text-xs font-bold text-[#881347] text-center"
-              >
-                Abrir Painel da Coordenação (/admin)
-              </Link>
-            )}
-          </form>
+            {/* Vitrine de Cards Colecionáveis */}
+            <CollectibleCardsSection
+              checkins={data.myCheckins}
+              daysComplete={data.meStats?.days_complete ?? 0}
+              streak={data.meStats?.streak ?? 0}
+              sininhos={data.meStats?.sininhos ?? 0}
+              accountsCount={data.member.accounts_count || 1}
+              hasStationhead={data.member.has_stationhead}
+              nickname={data.member.nickname}
+              handleX={data.member.handle_x}
+            />
+          </div>
         )}
       </main>
 
@@ -1109,6 +1337,9 @@ export default function TeamFriendsApp() {
           })}
         </div>
       </nav>
+
+      {/* Modal Guia Rápido */}
+      <QuickGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
 
       {/* Modal Bottom-Sheet de Check-in */}
       {modalDay && (

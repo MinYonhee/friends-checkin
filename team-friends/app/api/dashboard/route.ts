@@ -111,6 +111,9 @@ export async function GET() {
   const activeTodaySet = new Set<string>();
   const diurnaTodaySet = new Set<string>();
   const noturnaRecentSet = new Set<string>();
+  const noturnaTodaySet = new Set<string>();
+  const dinamicaTodaySet = new Set<string>();
+  const sentFormTodaySet = new Set<string>();
   const accountsActiveTodayMap = new Map<string, number>();
 
   for (const c of checkins) {
@@ -121,6 +124,10 @@ export async function GET() {
       activeTodaySet.add(c.member_id);
       const prevAcc = accountsActiveTodayMap.get(c.member_id) ?? 0;
       accountsActiveTodayMap.set(c.member_id, Math.max(prevAcc, c.accounts_used || 1));
+
+      if (c.period === 'noturna') noturnaTodaySet.add(c.member_id);
+      if (c.period === 'dinamica') dinamicaTodaySet.add(c.member_id);
+      if (c.sent_official_form) sentFormTodaySet.add(c.member_id);
     }
 
     if (c.period === 'diurna' && c.checkin_date === todayBr) {
@@ -182,6 +189,10 @@ export async function GET() {
       has_stationhead: m.has_stationhead,
       accounts_count: m.accounts_count || 1,
       active_today: activeTodaySet.has(m.id),
+      diurna_today: diurnaTodaySet.has(m.id),
+      noturna_today: noturnaTodaySet.has(m.id),
+      dinamica_today: dinamicaTodaySet.has(m.id),
+      sent_form_today: sentFormTodaySet.has(m.id),
       days_complete: daysComplete,
       days_active: activeDates.length,
       streak: calcStreak(activeDates),
@@ -210,6 +221,7 @@ export async function GET() {
       accountsActiveToday,
       stationheadReady: members.filter((m) => m.has_stationhead).length,
       dynamicPrintsCount,
+      formsToday: sentFormTodaySet.size,
     },
     ranking,
   });
