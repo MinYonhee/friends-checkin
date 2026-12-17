@@ -31,8 +31,10 @@ import {
 import { compressPrint } from '@/lib/compressPrint';
 import { InAppBrowserBanner } from '@/components/InAppBrowserBanner';
 import { QuickGuideModal } from '@/components/QuickGuideModal';
-import { CollectibleCardsSection, OwnedCardRow } from '@/components/CollectibleCards';
-import { PHOTOCARDS } from '@/lib/photocards';
+import {
+  CollectibleCardsSection,
+  computeCollectibleCards,
+} from '@/components/CollectibleCards';
 
 type Tab = 'inicio' | 'checkin' | 'ranking' | 'team' | 'perfil';
 
@@ -86,8 +88,6 @@ type DashboardData = {
     daily_stream_goal?: number;
   };
   myCheckins: CheckinRow[];
-  myCards?: OwnedCardRow[];
-  packsAvailable?: number;
   streamsSummary?: {
     teamStreamsToday: number;
     dailyGoal: number;
@@ -202,11 +202,9 @@ export default function TeamFriendsApp() {
   const [modalError, setModalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Bloco 3C: Contador de Streams de hoje
   const [streamsInput, setStreamsInput] = useState('');
   const [savingStreams, setSavingStreams] = useState(false);
 
-  // Perfil (inclui Mural de PC + Meta pessoal de streams)
   const [profNick, setProfNick] = useState('');
   const [profSH, setProfSH] = useState(false);
   const [profAccounts, setProfAccounts] = useState('1');
@@ -478,12 +476,16 @@ export default function TeamFriendsApp() {
   }, [data]);
 
   const cardsProgress = useMemo(() => {
-    const unique = new Set((data?.myCards ?? []).map((c) => c.card_code)).size;
-    return {
-      unlocked: unique,
-      total: PHOTOCARDS.length,
-      packs: data?.packsAvailable ?? 0,
-    };
+    if (!data) return { unlocked: 0, total: 8 };
+    const list = computeCollectibleCards({
+      checkins: data.myCheckins,
+      daysComplete: data.meStats?.days_complete ?? 0,
+      streak: data.meStats?.streak ?? 0,
+      sininhos: data.meStats?.sininhos ?? 0,
+      accountsCount: data.member.accounts_count || 1,
+      hasStationhead: data.member.has_stationhead,
+    });
+    return { unlocked: list.filter((c) => c.unlocked).length, total: list.length };
   }, [data]);
 
   if (loading) {
@@ -634,7 +636,6 @@ export default function TeamFriendsApp() {
         </div>
       )}
 
-      {/* Banner de emergência: Dinâmica Surpresa */}
       {data.config.dynamic_active && (
         <div className="mb-3 w-full min-w-0 rounded-[24px] bg-gradient-to-r from-[#881347] via-[#BE185D] to-[#DB2777] p-4 text-white shadow-lg">
           <div className="flex items-start justify-between gap-2 min-w-0">
@@ -687,9 +688,7 @@ export default function TeamFriendsApp() {
         </div>
       )}
 
-      {/* Card principal */}
       <main className="friends-card w-full min-w-0 rounded-[26px] sm:rounded-[32px] p-4 sm:p-6">
-        {/* ABA 1: INÍCIO */}
         {tab === 'inicio' && (
           <div className="space-y-4 sm:space-y-5 min-w-0">
             <div className="flex items-center justify-between gap-2 min-w-0">
@@ -711,7 +710,6 @@ export default function TeamFriendsApp() {
               )}
             </div>
 
-            {/* Recado do Dia (configurável no /admin) */}
             {data.config.daily_notice && data.config.daily_notice.trim().length > 0 && (
               <div className="rounded-2xl border border-[#DB2777]/35 bg-gradient-to-r from-pink-50 to-rose-50 p-3.5 space-y-1">
                 <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#DB2777]">
@@ -723,7 +721,6 @@ export default function TeamFriendsApp() {
               </div>
             )}
 
-            {/* Contador Diário de Streams no Taehyung + Meta Coletiva */}
             <div className="rounded-2xl border border-pink-200 bg-white p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#881347]">
@@ -776,7 +773,6 @@ export default function TeamFriendsApp() {
               </div>
             </div>
 
-            {/* Agenda fixa das Dinâmicas Surpresa */}
             {nextDynamicInfo && (
               <div
                 className={`rounded-2xl border p-3.5 space-y-2 ${
@@ -823,7 +819,6 @@ export default function TeamFriendsApp() {
               </div>
             )}
 
-            {/* Placar com aviso de atualização manual */}
             <div className="rounded-2xl border border-pink-200/70 bg-pink-50/70 p-3.5 sm:p-4 space-y-2.5">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#9D174D] text-center">
                 Placar Oficial de Referência
@@ -849,7 +844,6 @@ export default function TeamFriendsApp() {
               </p>
             </div>
 
-            {/* Participação do time hoje */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs font-bold">
                 <span className="text-[#5B1032] truncate">Participação de hoje no time</span>
@@ -887,7 +881,6 @@ export default function TeamFriendsApp() {
               </p>
             </div>
 
-            {/* Playlists Diurna, Noturna + Extras (Curta / KTHBR) */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#881347]">
@@ -972,7 +965,6 @@ export default function TeamFriendsApp() {
                 )}
               </div>
 
-              {/* Botão Guia Rápido */}
               <button
                 type="button"
                 onClick={() => setGuideOpen(true)}
@@ -1007,7 +999,6 @@ export default function TeamFriendsApp() {
           </div>
         )}
 
-        {/* ABA 2: CHECK-IN ("Meus dias") */}
         {tab === 'checkin' && (
           <div className="space-y-4 min-w-0">
             <div className="flex items-baseline justify-between gap-2">
@@ -1020,9 +1011,7 @@ export default function TeamFriendsApp() {
                 className="inline-flex items-center gap-1 rounded-full bg-pink-100 px-2.5 py-1 text-[11px] font-bold text-[#881347] active:scale-95 shrink-0"
               >
                 <Sparkles className="w-3 h-3 text-[#DB2777]" />
-                {cardsProgress.packs > 0
-                  ? `🎁 ${cardsProgress.packs} ${cardsProgress.packs === 1 ? 'pacotinho' : 'pacotinhos'}`
-                  : `${cardsProgress.unlocked}/${cardsProgress.total} cards`}
+                {cardsProgress.unlocked}/{cardsProgress.total} cards
               </button>
             </div>
 
@@ -1073,7 +1062,6 @@ export default function TeamFriendsApp() {
               </div>
 
               <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
-                {/* 1º de dezembro de 2026 cai na Terça */}
                 <div />
                 {decDays.map((day) => {
                   const dateStr = `2026-12-${String(day).padStart(2, '0')}`;
@@ -1174,7 +1162,6 @@ export default function TeamFriendsApp() {
               </div>
             </div>
 
-            {/* Próximo Nível */}
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-bold text-[#5B1032]">
                 <span className="truncate">Próximo nível: {nextLevel.name}</span>
@@ -1195,7 +1182,6 @@ export default function TeamFriendsApp() {
           </div>
         )}
 
-        {/* ABA 3: RANKING */}
         {tab === 'ranking' && (
           <div className="space-y-4 min-w-0">
             <div className="flex items-center justify-between gap-2">
@@ -1264,7 +1250,6 @@ export default function TeamFriendsApp() {
           </div>
         )}
 
-        {/* ABA 4: TEAM */}
         {tab === 'team' && (
           <div className="space-y-4 min-w-0">
             <div className="flex items-center justify-between gap-2">
@@ -1312,7 +1297,6 @@ export default function TeamFriendsApp() {
               </div>
             </div>
 
-            {/* Mural de PC / Notebook */}
             <div className="rounded-2xl border border-pink-200 bg-pink-50/65 p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#5B1032]">
@@ -1447,7 +1431,6 @@ export default function TeamFriendsApp() {
           </div>
         )}
 
-        {/* ABA 5: PERFIL */}
         {tab === 'perfil' && (
           <div className="space-y-5 min-w-0">
             <form onSubmit={handleSaveProfile} className="space-y-4 min-w-0">
@@ -1513,7 +1496,6 @@ export default function TeamFriendsApp() {
                 Tenho conta ativa na Stationhead para dinâmicas surpresa
               </label>
 
-              {/* Voluntária do Mural de PC */}
               <div className="rounded-2xl border border-pink-200 bg-white p-3.5 space-y-2.5">
                 <label className="flex items-center gap-3 text-xs font-semibold text-[#5B1032] leading-snug">
                   <input
@@ -1549,19 +1531,20 @@ export default function TeamFriendsApp() {
               )}
             </form>
 
-            {/* Binder de Photocards + Pacotinhos */}
             <CollectibleCardsSection
-              ownedCards={data.myCards ?? []}
-              packsAvailable={data.packsAvailable ?? 0}
+              checkins={data.myCheckins}
+              daysComplete={data.meStats?.days_complete ?? 0}
+              streak={data.meStats?.streak ?? 0}
+              sininhos={data.meStats?.sininhos ?? 0}
+              accountsCount={data.member.accounts_count || 1}
+              hasStationhead={data.member.has_stationhead}
               nickname={data.member.nickname}
               handleX={data.member.handle_x}
-              onCardOpened={loadDashboard}
             />
           </div>
         )}
       </main>
 
-      {/* Navegação inferior */}
       <nav className="fixed bottom-safe left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-40 rounded-[28px] bg-[#5B1032] p-1.5 shadow-2xl shadow-pink-950/35">
         <div className="grid grid-cols-5 gap-1">
           {(
@@ -1590,10 +1573,8 @@ export default function TeamFriendsApp() {
         </div>
       </nav>
 
-      {/* Modal Guia Rápido */}
       <QuickGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
 
-      {/* Modal Bottom-Sheet de Check-in */}
       {modalDay && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#3B0720]/55 p-0 sm:p-4 backdrop-blur-sm">
           <form
