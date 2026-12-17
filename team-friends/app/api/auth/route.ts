@@ -156,7 +156,7 @@ export async function PATCH(req: Request) {
       updates.personal_stream_goal = null;
     } else {
       const parsed = Number(rawGoal);
-      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 5000) {
+      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 50000) {
         updates.personal_stream_goal = Math.round(parsed);
       }
     }

@@ -187,6 +187,7 @@ export async function GET() {
   }
 
   const members = allMembers.filter((m) => m.is_active !== false);
+  const activeMemberIds = new Set(members.map((m) => m.id));
   const fullMember = allMembers.find((m) => m.id === sessionMember.id) ?? sessionMember;
 
   const checkins = rawCheckins.filter(
@@ -196,19 +197,69 @@ export async function GET() {
   const myCheckins = checkins.filter((c) => c.member_id === sessionMember.id);
   const packsAvailable = Math.max(0, myCheckins.length - myCards.length);
 
-  // Streams: hoje, ontem e acumulado total da campanha
-  const todayStreamsList = allStreams.filter((s) => s.stream_date === todayBr);
-  const teamStreamsToday = todayStreamsList.reduce((sum, s) => sum + (s.streams_count || 0), 0);
-  const teamStreamsYesterday = allStreams
-    .filter((s) => s.stream_date === yesterdayBr)
-    .reduce((sum, s) => sum + (s.streams_count || 0), 0);
-  const teamStreamsTotal = allStreams.reduce((sum, s) => sum + (s.streams_count || 0), 0);
-  const membersStreamedToday = todayStreamsList.filter((s) => (s.streams_count || 0) > 0).length;
-  const myStreamsToday =
-    todayStreamsList.find((s) => s.member_id === sessionMember.id)?.streams_count ?? 0;
-  const myStreamsTotal = allStreams
-    .filter((s) => s.member_id === sessionMember.id)
-    .reduce((sum, s) => sum + (s.streams_count || 0), 0);
+  // Minutagem acumulada por membro -> calcula automaticamente o ganho diário (hoje - registro anterior)
+  const streamsByMember = new Map<string, StreamRow[]>();
+  for (const s of allStreams) {
+    if (!activeMemberIds.has(s.member_id)) continue;
+    const arr = streamsByMember.get(s.member_id) ?? [];
+    arr.push(s);
+    streamsByMember.set(s.member_id, arr);
+  }
+
+  let teamStreamsToday = 0;
+  let teamStreamsYesterday = 0;
+  let teamStreamsTotal = 0;
+  let membersStreamedToday = 0;
+  let myStreamsToday = 0;
+  let myStreamsTotal = 0;
+  let myPreviousTotal = 0;
+  let myTodayEntered: number | null = null;
+
+  const historyMap = new Map<string, { gained: number; members: number }>();
+
+  for (const [memberId, rows] of streamsByMember.entries()) {
+    rows.sort((a, b) => a.stream_date.localeCompare(b.stream_date));
+
+    let prevCount = 0;
+    for (const row of rows) {
+      const count = Math.max(0, row.streams_count || 0);
+      const gained = Math.max(0, count - prevCount);
+
+      const bucket = historyMap.get(row.stream_date) ?? { gained: 0, members: 0 };
+      bucket.gained += gained;
+      bucket.members += 1;
+      historyMap.set(row.stream_date, bucket);
+
+      if (row.stream_date === todayBr) {
+        teamStreamsToday += gained;
+        membersStreamedToday += 1;
+        if (memberId === sessionMember.id) {
+          myStreamsToday = gained;
+          myTodayEntered = count;
+          myPreviousTotal = prevCount;
+        }
+      } else if (row.stream_date === yesterdayBr) {
+        teamStreamsYesterday += gained;
+      }
+
+      prevCount = count;
+    }
+
+    const latest = Math.max(0, rows[rows.length - 1]?.streams_count ?? 0);
+    teamStreamsTotal += latest;
+
+    if (memberId === sessionMember.id) {
+      myStreamsTotal = latest;
+      if (myTodayEntered === null) {
+        myPreviousTotal = latest;
+      }
+    }
+  }
+
+  const dailyHistory = Array.from(historyMap.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .slice(-5)
+    .map(([date, info]) => ({ date, gained: info.gained, members: info.members }));
 
   // Voluntárias do Mural de PC / Notebook
   const pcHelpers = members
@@ -343,6 +394,9 @@ export async function GET() {
       membersStreamedToday,
       myStreamsToday,
       myStreamsTotal,
+      myPreviousTotal,
+      myTodayEntered,
+      dailyHistory,
     },
     pcHelpers,
     teamSummary: {

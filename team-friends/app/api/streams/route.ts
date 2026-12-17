@@ -3,6 +3,7 @@ import { getMockDb, isMockMode, supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getSessionMember } from '@/lib/auth';
 
 const CAMPAIGN_START = '2026-12-14';
+const MAX_MINUTES = 100000;
 
 type MockStreamRow = {
   member_id: string;
@@ -43,15 +44,15 @@ export async function POST(req: Request) {
   }
   if (streamDate < CAMPAIGN_START || streamDate > todayBr) {
     return NextResponse.json(
-      { error: 'Só é possível registrar streams entre 14/12 e hoje.' },
+      { error: 'Só é possível registrar minutos entre 14/12 e hoje.' },
       { status: 400 }
     );
   }
 
   const rawCount = Number(body.streams_count);
-  if (!Number.isFinite(rawCount) || rawCount < 0 || rawCount > 5000) {
+  if (!Number.isFinite(rawCount) || rawCount < 0 || rawCount > MAX_MINUTES) {
     return NextResponse.json(
-      { error: 'Informe um número válido de streams (entre 0 e 5000).' },
+      { error: `Informe um número válido de minutos (entre 0 e ${MAX_MINUTES.toLocaleString('pt-BR')}).` },
       { status: 400 }
     );
   }
@@ -63,7 +64,7 @@ export async function POST(req: Request) {
       personalGoal = null;
     } else {
       const g = Number(body.personal_stream_goal);
-      if (Number.isFinite(g) && g >= 1 && g <= 5000) {
+      if (Number.isFinite(g) && g >= 1 && g <= 50000) {
         personalGoal = Math.round(g);
       }
     }

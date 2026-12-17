@@ -1,23 +1,64 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Check, Copy, Radio, Trash2, Users, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Megaphone,
+  Radio,
+  Search,
+  Trash2,
+  UserCheck,
+  UserX,
+  Users,
+  X,
+} from 'lucide-react';
+
+type FamilyRow = {
+  slug: string;
+  name: string;
+  image_url: string | null;
+  group_link: string | null;
+  captain_handle: string | null;
+  sort_order: number;
+};
+
+type AdminConfig = {
+  playlist_diurna_url: string;
+  playlist_noturna_url: string;
+  playlist_curta_url: string;
+  playlist_alternativa_url: string;
+  playlists_updated_at: string | null;
+  official_form_url: string;
+  score_friends: number;
+  score_slow_dancing: number;
+  score_updated_at: string | null;
+  dynamic_active: boolean;
+  dynamic_title: string;
+  dynamic_url: string;
+  dynamic_goal: number;
+  daily_notice: string;
+  daily_stream_goal: number;
+};
+
+type RadarMember = {
+  id: string;
+  handle_x: string;
+  nickname: string;
+  accounts_count: number;
+  is_active: boolean;
+  family_slug?: string | null;
+  telegram_handle?: string | null;
+  lastDate: string | null;
+  daysIdle: number;
+  status: 'ativo' | 'morno' | 'zerado';
+};
 
 type AdminPayload = {
-  config: {
-    playlist_diurna_url: string;
-    playlist_noturna_url: string;
-    playlists_updated_at: string | null;
-    official_form_url: string;
-    score_friends: number;
-    score_slow_dancing: number;
-    score_updated_at: string | null;
-    dynamic_active: boolean;
-    dynamic_title: string;
-    dynamic_url: string;
-    dynamic_goal: number;
-  };
+  config: Partial<AdminConfig>;
+  families?: FamilyRow[];
   queue: Array<{
     id: string;
     checkin_date: string;
@@ -32,26 +73,32 @@ type AdminPayload = {
   page: number;
   pageSize: number;
   dynamicPrints: number;
-  radar: Array<{
-    id: string;
-    handle_x: string;
-    nickname: string;
-    accounts_count: number;
-    lastDate: string | null;
-    daysIdle: number;
-    status: 'ativo' | 'morno' | 'zerado';
-  }>;
+  radar: RadarMember[];
 };
 
-type SectionTab = 'all' | 'config' | 'queue' | 'radar';
+type SectionTab = 'all' | 'config' | 'queue' | 'families' | 'radar';
+type RadarFilter = 'inactive' | 'active' | 'disabled';
 
 export default function AdminPage() {
   const [data, setData] = useState<AdminPayload | null>(null);
   const [page, setPage] = useState(1);
   const [tab, setTab] = useState<SectionTab>('all');
+  const [radarFilter, setRadarFilter] = useState<RadarFilter>('inactive');
+  const [memberSearch, setMemberSearch] = useState('');
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
-  const [form, setForm] = useState<AdminPayload['config'] | null>(null);
+  const [savingFamily, setSavingFamily] = useState<string | null>(null);
+  const [togglingMember, setTogglingMember] = useState<string | null>(null);
+
+  const [form, setForm] = useState<AdminConfig | null>(null);
+  const [familyDrafts, setFamilyDrafts] = useState<
+    Record<string, { captain_handle: string; group_link: string }>
+  >({});
+
+  const flashMsg = (text: string) => {
+    setMsg(text);
+    setTimeout(() => setMsg(''), 3000);
+  };
 
   const load = useCallback(async (p: number) => {
     const res = await fetch(`/api/admin?page=${p}`, { cache: 'no-store' });
@@ -59,9 +106,36 @@ export default function AdminPage() {
       setError('Acesso restrito ao admin do TEAM FRI(END)S.');
       return;
     }
-    const json = await res.json();
+    const json: AdminPayload = await res.json();
     setData(json);
-    setForm(json.config);
+
+    const cfg = json.config ?? {};
+    setForm({
+      playlist_diurna_url: cfg.playlist_diurna_url ?? '',
+      playlist_noturna_url: cfg.playlist_noturna_url ?? '',
+      playlist_curta_url: cfg.playlist_curta_url ?? '',
+      playlist_alternativa_url: cfg.playlist_alternativa_url ?? '',
+      playlists_updated_at: cfg.playlists_updated_at ?? null,
+      official_form_url: cfg.official_form_url ?? '',
+      score_friends: cfg.score_friends ?? 0,
+      score_slow_dancing: cfg.score_slow_dancing ?? 0,
+      score_updated_at: cfg.score_updated_at ?? null,
+      dynamic_active: Boolean(cfg.dynamic_active),
+      dynamic_title: cfg.dynamic_title ?? 'Dinâmica Surpresa na Stationhead',
+      dynamic_url: cfg.dynamic_url ?? '',
+      dynamic_goal: cfg.dynamic_goal ?? 380,
+      daily_notice: cfg.daily_notice ?? '',
+      daily_stream_goal: cfg.daily_stream_goal ?? 5000,
+    });
+
+    const drafts: Record<string, { captain_handle: string; group_link: string }> = {};
+    for (const fam of json.families ?? []) {
+      drafts[fam.slug] = {
+        captain_handle: fam.captain_handle ?? '',
+        group_link: fam.group_link ?? '',
+      };
+    }
+    setFamilyDrafts(drafts);
   }, []);
 
   useEffect(() => {
@@ -78,10 +152,71 @@ export default function AdminPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...form, ...extra }),
     });
+    const json = await res.json().catch(() => null);
     if (res.ok) {
-      setMsg('Configurações salvas 🩷');
-      setTimeout(() => setMsg(''), 2500);
+      flashMsg('Configurações salvas 🩷');
       load(page);
+    } else {
+      flashMsg(json?.error || 'Erro ao salvar configurações.');
+    }
+  }
+
+  async function saveFamily(slug: string, name: string) {
+    const draft = familyDrafts[slug];
+    if (!draft) return;
+    setSavingFamily(slug);
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update_family',
+        slug,
+        captain_handle: draft.captain_handle,
+        group_link: draft.group_link,
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    setSavingFamily(null);
+    if (res.ok) {
+      flashMsg(`Família ${name} atualizada 💜`);
+      load(page);
+    } else {
+      flashMsg(json?.error || 'Erro ao salvar família.');
+    }
+  }
+
+  async function toggleMemberActive(member: RadarMember) {
+    const nextActive = !member.is_active;
+    if (
+      !nextActive &&
+      !confirm(
+        `Desativar ${member.nickname} (${member.handle_x})? O histórico de check-ins será mantido, mas o perfil sairá do ranking e do radar.`
+      )
+    ) {
+      return;
+    }
+
+    setTogglingMember(member.id);
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'toggle_member_active',
+        memberId: member.id,
+        isActive: nextActive,
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    setTogglingMember(null);
+    if (res.ok) {
+      flashMsg(
+        nextActive
+          ? `${member.nickname} reativada(o) no time ✅`
+          : `${member.nickname} desativada(o) sem apagar histórico`
+      );
+      load(page);
+    } else {
+      flashMsg(json?.error || 'Não foi possível atualizar esse membro.');
     }
   }
 
@@ -97,25 +232,64 @@ export default function AdminPage() {
       body: JSON.stringify({ checkinId, decision, reason }),
     });
     if (res.ok) {
-      setMsg(
+      flashMsg(
         decision === 'approved'
           ? 'Aprovado e imagem removida do storage ✅'
           : 'Recusado e imagem removida'
       );
-      setTimeout(() => setMsg(''), 2500);
       load(page);
     }
   }
 
+  const activeRadar = useMemo(
+    () => (data?.radar ?? []).filter((r) => r.is_active !== false),
+    [data]
+  );
+  const disabledRadar = useMemo(
+    () => (data?.radar ?? []).filter((r) => r.is_active === false),
+    [data]
+  );
+
+  const mornos = useMemo(
+    () => activeRadar.filter((r) => r.status === 'morno'),
+    [activeRadar]
+  );
+  const zerados = useMemo(
+    () => activeRadar.filter((r) => r.status === 'zerado'),
+    [activeRadar]
+  );
+
+  const visibleMembers = useMemo(() => {
+    const base =
+      radarFilter === 'inactive'
+        ? [...zerados, ...mornos]
+        : radarFilter === 'disabled'
+          ? disabledRadar
+          : activeRadar;
+
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (m) =>
+        m.nickname.toLowerCase().includes(q) ||
+        m.handle_x.toLowerCase().includes(q) ||
+        (m.telegram_handle ?? '').toLowerCase().includes(q)
+    );
+  }, [radarFilter, zerados, mornos, disabledRadar, activeRadar, memberSearch]);
+
+  const familyNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of data?.families ?? []) map.set(f.slug, f.name);
+    return map;
+  }, [data]);
+
   function copyInactiveList(status: 'morno' | 'zerado') {
-    if (!data) return;
-    const list = data.radar
+    const list = activeRadar
       .filter((r) => r.status === status)
       .map((r) => `${r.handle_x} (${r.nickname})`)
       .join('\n');
-    navigator.clipboard.writeText(list || 'Nenhum membro nessa faixa.');
-    setMsg(`Lista de "${status}" copiada!`);
-    setTimeout(() => setMsg(''), 2500);
+    navigator.clipboard.writeText(list || 'Nenhum membro ativo nessa faixa.');
+    flashMsg(`Lista de "${status}" copiada!`);
   }
 
   if (error) {
@@ -140,11 +314,10 @@ export default function AdminPage() {
     );
   }
 
-  const mornos = data.radar.filter((r) => r.status === 'morno');
-  const zerados = data.radar.filter((r) => r.status === 'zerado');
-
+  const families = data.families ?? [];
   const showConfig = tab === 'all' || tab === 'config';
   const showQueue = tab === 'all' || tab === 'queue';
+  const showFamilies = tab === 'all' || tab === 'families';
   const showRadar = tab === 'all' || tab === 'radar';
 
   return (
@@ -163,21 +336,22 @@ export default function AdminPage() {
           </h1>
         </div>
 
-        {/* Filtro rápido no mobile */}
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-white/85 p-1.5 border border-pink-100 sm:hidden">
+        {/* Filtro rápido */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 rounded-2xl bg-white/85 p-1.5 border border-pink-100">
           {(
             [
               { id: 'all', label: 'Ver tudo' },
-              { id: 'config', label: 'Links & Placar' },
+              { id: 'config', label: 'Config & Recado' },
               { id: 'queue', label: `Prints (${data.pendingTotal})` },
-              { id: 'radar', label: `Radar (${zerados.length + mornos.length})` },
+              { id: 'families', label: `Famílias (${families.length})` },
+              { id: 'radar', label: `Membros (${activeRadar.length})` },
             ] as const
           ).map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`min-h-[40px] w-full min-w-0 truncate rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
+              className={`min-h-[40px] w-full min-w-0 truncate rounded-xl px-2 py-1.5 text-xs font-bold transition ${
                 tab === item.id
                   ? 'bg-[#5B1032] text-white'
                   : 'text-[#881347] hover:bg-pink-50'
@@ -194,13 +368,13 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* 1. Playlists, Placar e Dinâmica Surpresa */}
+        {/* 1. Playlists, Recado do Dia, Meta de Minutos, Placar e Dinâmica */}
         {showConfig && (
           <section className="friends-card w-full min-w-0 rounded-[24px] sm:rounded-[26px] p-3.5 sm:p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
               <h2 className="font-display text-base sm:text-xl font-bold text-[#5B1032] inline-flex items-center gap-2 min-w-0">
                 <Radio className="w-5 h-5 text-[#DB2777] shrink-0" />
-                <span className="truncate">Links, Placar & Dinâmica</span>
+                <span className="truncate">Recado, Playlists, Metas & Dinâmica</span>
               </h2>
               <label className="min-h-[42px] max-w-full inline-flex items-center gap-2 rounded-full bg-pink-100 px-3.5 py-2 text-xs font-bold text-[#881347] self-start sm:self-auto cursor-pointer">
                 <input
@@ -213,6 +387,22 @@ export default function AdminPage() {
                   Dinâmica ATIVA ({data.dynamicPrints}/{form.dynamic_goal})
                 </span>
               </label>
+            </div>
+
+            {/* Recado do Dia */}
+            <div className="rounded-2xl border border-pink-200 bg-pink-50/50 p-3 space-y-1.5 min-w-0">
+              <label className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#881347]">
+                <Megaphone className="w-4 h-4 text-[#DB2777] shrink-0" />
+                Recado do Dia (aparece fixo no topo do Início — deixe vazio para ocultar)
+              </label>
+              <textarea
+                rows={3}
+                maxLength={600}
+                placeholder="Ex.: Hoje o foco é bater 5k de streams no Tae! Lembrem de subir o print da diurna até 19h."
+                value={form.daily_notice}
+                onChange={(e) => setForm({ ...form, daily_notice: e.target.value })}
+                className="w-full min-w-0 rounded-xl border border-pink-200 bg-white px-3 py-2 text-sm text-[#5B1032] outline-none focus:border-[#DB2777]"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
@@ -238,8 +428,36 @@ export default function AdminPage() {
                 />
               </div>
 
+              <div className="min-w-0">
+                <label className="block text-xs font-bold text-[#881347]">
+                  ⏱️ Playlist Curta (1h / intervalo)
+                </label>
+                <input
+                  type="url"
+                  placeholder="Link opcional da playlist curta"
+                  value={form.playlist_curta_url}
+                  onChange={(e) => setForm({ ...form, playlist_curta_url: e.target.value })}
+                  className="mt-1 w-full min-w-0 min-h-[46px] rounded-xl border border-pink-200 bg-white px-3 py-2.5 text-base sm:text-sm"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <label className="block text-xs font-bold text-[#881347]">
+                  🎶 Playlist Alternativa (KTHBR)
+                </label>
+                <input
+                  type="url"
+                  placeholder="Link opcional da playlist KTHBR"
+                  value={form.playlist_alternativa_url}
+                  onChange={(e) => setForm({ ...form, playlist_alternativa_url: e.target.value })}
+                  className="mt-1 w-full min-w-0 min-h-[46px] rounded-xl border border-pink-200 bg-white px-3 py-2.5 text-base sm:text-sm"
+                />
+              </div>
+
               <div className="sm:col-span-2 min-w-0">
-                <label className="block text-xs font-bold text-[#881347]">Formulário Oficial</label>
+                <label className="block text-xs font-bold text-[#881347]">
+                  Formulário Oficial (reserva)
+                </label>
                 <input
                   type="url"
                   placeholder="Cole o link do formulário"
@@ -272,7 +490,7 @@ export default function AdminPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:col-span-2 min-w-0">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:col-span-2 min-w-0">
                 <div className="min-w-0">
                   <label className="block text-xs font-bold text-[#881347] truncate">
                     Pts FRI(END)S
@@ -299,9 +517,24 @@ export default function AdminPage() {
                     className="mt-1 w-full min-w-0 min-h-[44px] rounded-xl border border-pink-200 bg-white px-3 py-2 text-base sm:text-sm"
                   />
                 </div>
-                <div className="col-span-2 sm:col-span-1 min-w-0">
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-[#881347] truncate">
-                    Meta Prints Dinâmica
+                    Meta Streams/Dia
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={100}
+                    value={form.daily_stream_goal}
+                    onChange={(e) =>
+                      setForm({ ...form, daily_stream_goal: Number(e.target.value) })
+                    }
+                    className="mt-1 w-full min-w-0 min-h-[44px] rounded-xl border border-pink-200 bg-white px-3 py-2 text-base sm:text-sm"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold text-[#881347] truncate">
+                    Meta Dinâmica
                   </label>
                   <input
                     type="number"
@@ -433,13 +666,83 @@ export default function AdminPage() {
           </section>
         )}
 
-        {/* 3. Radar de Inativos */}
+        {/* 3. Gestão das 9 Famílias Spotify */}
+        {showFamilies && (
+          <section className="friends-card w-full min-w-0 rounded-[24px] sm:rounded-[26px] p-3.5 sm:p-5 space-y-3">
+            <div>
+              <h2 className="font-display text-base sm:text-xl font-bold text-[#5B1032]">
+                💜 9 Famílias Spotify (Capitãs & Links)
+              </h2>
+              <p className="text-[11px] text-[#7A284B] mt-0.5">
+                A capitã informada abaixo (com o @ do X) também consegue ver o WhatsApp opcional da
+                própria família para fazer as rondas.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
+              {families.map((fam) => {
+                const draft = familyDrafts[fam.slug] ?? { captain_handle: '', group_link: '' };
+                const memberCount = activeRadar.filter((m) => m.family_slug === fam.slug).length;
+                return (
+                  <div
+                    key={fam.slug}
+                    className="rounded-2xl border border-pink-200 bg-white p-3 space-y-2 min-w-0"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-bold text-xs text-[#5B1032] truncate">💜 {fam.name}</p>
+                      <span className="shrink-0 rounded-full bg-pink-100 px-2 py-0.5 text-[10px] font-bold text-[#881347] tabular-nums">
+                        {memberCount} {memberCount === 1 ? 'membro' : 'membros'}
+                      </span>
+                    </div>
+
+                    <input
+                      type="text"
+                      placeholder="@ do X da capitã"
+                      value={draft.captain_handle}
+                      onChange={(e) =>
+                        setFamilyDrafts((prev) => ({
+                          ...prev,
+                          [fam.slug]: { ...draft, captain_handle: e.target.value },
+                        }))
+                      }
+                      className="w-full min-h-[40px] rounded-xl border border-pink-200 bg-pink-50/30 px-3 py-1.5 text-xs text-[#5B1032]"
+                    />
+
+                    <input
+                      type="url"
+                      placeholder="Link do grupo WhatsApp/Telegram"
+                      value={draft.group_link}
+                      onChange={(e) =>
+                        setFamilyDrafts((prev) => ({
+                          ...prev,
+                          [fam.slug]: { ...draft, group_link: e.target.value },
+                        }))
+                      }
+                      className="w-full min-h-[40px] rounded-xl border border-pink-200 bg-pink-50/30 px-3 py-1.5 text-xs text-[#5B1032]"
+                    />
+
+                    <button
+                      type="button"
+                      disabled={savingFamily === fam.slug}
+                      onClick={() => saveFamily(fam.slug, fam.name)}
+                      className="w-full min-h-[38px] rounded-xl bg-[#5B1032] px-3 py-1.5 text-xs font-bold text-white active:scale-[0.98] disabled:opacity-50"
+                    >
+                      {savingFamily === fam.slug ? 'Salvando...' : 'Salvar família'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 4. Radar de Inativos & Gestão de Membros */}
         {showRadar && (
           <section className="friends-card w-full min-w-0 rounded-[24px] sm:rounded-[26px] p-3.5 sm:p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
               <h2 className="font-display text-base sm:text-xl font-bold text-[#5B1032] inline-flex items-center gap-2 min-w-0">
                 <Users className="w-5 h-5 text-[#DB2777] shrink-0" />
-                <span className="truncate">Radar de Inativos</span>
+                <span className="truncate">Radar & Gestão de Membros</span>
               </h2>
               <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
                 <button
@@ -459,30 +762,116 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:max-h-64 sm:overflow-y-auto text-xs min-w-0">
-              {[...zerados, ...mornos].map((m) => (
-                <div
-                  key={m.id}
-                  className="w-full min-w-0 flex items-center justify-between gap-2 rounded-xl border border-pink-100 bg-white px-3 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="font-bold text-[#5B1032] truncate">{m.nickname}</p>
-                    <p className="text-[11px] text-[#9D174D]/75 truncate">
-                      {m.handle_x} • {m.accounts_count} {m.accounts_count === 1 ? 'conta' : 'contas'}
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                      m.status === 'zerado'
-                        ? 'bg-rose-100 text-rose-700'
-                        : 'bg-amber-100 text-amber-800'
+            {/* Sub-filtros + busca */}
+            <div className="flex flex-col sm:flex-row gap-2 min-w-0">
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-pink-100/70 p-1 text-[11px] font-bold flex-1">
+                {(
+                  [
+                    ['inactive', `Inativos (${zerados.length + mornos.length})`],
+                    ['active', `Ativos (${activeRadar.length})`],
+                    ['disabled', `Desativados (${disabledRadar.length})`],
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setRadarFilter(k)}
+                    className={`min-h-[36px] rounded-lg px-2 py-1 truncate transition ${
+                      radarFilter === k ? 'bg-[#5B1032] text-white' : 'text-[#881347]'
                     }`}
                   >
-                    {m.lastDate ? `Último: ${m.lastDate.slice(5)}` : 'Sem envio'}
-                  </span>
-                </div>
-              ))}
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative sm:w-56">
+                <Search className="w-4 h-4 text-[#9D174D]/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Buscar @ ou apelido..."
+                  value={memberSearch}
+                  onChange={(e) => setMemberSearch(e.target.value)}
+                  className="w-full min-h-[42px] rounded-xl border border-pink-200 bg-white pl-9 pr-3 py-2 text-xs text-[#5B1032] outline-none focus:border-[#DB2777]"
+                />
+              </div>
             </div>
+
+            {visibleMembers.length === 0 ? (
+              <p className="text-xs text-[#9D174D]/75 py-2">
+                Nenhum membro encontrado nesse filtro.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:max-h-96 sm:overflow-y-auto text-xs min-w-0">
+                {visibleMembers.map((m) => {
+                  const famName = m.family_slug ? familyNameMap.get(m.family_slug) : null;
+                  return (
+                    <div
+                      key={m.id}
+                      className={`w-full min-w-0 flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 ${
+                        m.is_active === false
+                          ? 'border-neutral-200 bg-neutral-50/80 opacity-85'
+                          : 'border-pink-100 bg-white'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#5B1032] truncate">{m.nickname}</p>
+                        <p className="text-[11px] text-[#9D174D]/75 truncate">
+                          {m.handle_x} • {m.accounts_count}{' '}
+                          {m.accounts_count === 1 ? 'conta' : 'contas'}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1 mt-1">
+                          {famName && (
+                            <span className="rounded-full bg-pink-50 px-2 py-0.5 text-[10px] font-semibold text-[#881347]">
+                              💜 {famName}
+                            </span>
+                          )}
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              m.is_active === false
+                                ? 'bg-neutral-200 text-neutral-700'
+                                : m.status === 'ativo'
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : m.status === 'zerado'
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {m.is_active === false
+                              ? 'Desativado'
+                              : m.lastDate
+                                ? `Último: ${m.lastDate.slice(5)}`
+                                : 'Sem envio'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={togglingMember === m.id}
+                        onClick={() => toggleMemberActive(m)}
+                        title={m.is_active === false ? 'Reativar membro' : 'Desativar membro'}
+                        className={`shrink-0 min-h-[36px] inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[10px] font-bold active:scale-95 transition disabled:opacity-50 ${
+                          m.is_active === false
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-rose-50 text-rose-700 border border-rose-200'
+                        }`}
+                      >
+                        {m.is_active === false ? (
+                          <>
+                            <UserCheck className="w-3.5 h-3.5 shrink-0" /> Reativar
+                          </>
+                        ) : (
+                          <>
+                            <UserX className="w-3.5 h-3.5 shrink-0" /> Desativar
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
       </div>

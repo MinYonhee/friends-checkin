@@ -114,6 +114,9 @@ type DashboardData = {
     membersStreamedToday: number;
     myStreamsToday: number;
     myStreamsTotal: number;
+    myPreviousTotal?: number;
+    myTodayEntered?: number | null;
+    dailyHistory?: Array<{ date: string; gained: number; members: number }>;
   };
   pcHelpers?: Array<{
     id: string;
@@ -159,6 +162,7 @@ type DashboardData = {
 };
 
 const CAMPAIGN_START = '2026-12-14';
+const MAX_MINUTES = 100000;
 
 const SURPRISE_DYNAMIC_DATES = [
   '2026-12-14',
@@ -248,12 +252,14 @@ function diffDaysYmd(fromYmd: string, toYmd: string) {
   return Math.round((b - a) / 86_400_000);
 }
 
-function formatEstimatedTime(totalStreams: number) {
-  const totalMinutes = Math.round(totalStreams * 2.5);
-  if (totalMinutes < 60) return `${totalMinutes} min`;
-  const hours = Math.floor(totalMinutes / 60);
-  const mins = totalMinutes % 60;
-  return mins > 0 ? `${hours.toLocaleString('pt-BR')}h ${mins}min` : `${hours.toLocaleString('pt-BR')}h`;
+function formatMinutesToHours(totalMinutes: number) {
+  const rounded = Math.max(0, Math.round(totalMinutes));
+  if (rounded < 60) return `${rounded} min`;
+  const hours = Math.floor(rounded / 60);
+  const mins = rounded % 60;
+  return mins > 0
+    ? `${hours.toLocaleString('pt-BR')}h ${mins}min`
+    : `${hours.toLocaleString('pt-BR')}h`;
 }
 
 export default function TeamFriendsApp() {
@@ -320,8 +326,8 @@ export default function TeamFriendsApp() {
       setProfTelegram(json.member.telegram_handle || '');
       setProfSpotify(json.member.spotify_name || '');
       setProfRoutine(json.member.routine_note || '');
-      const todayMine = json.streamsSummary?.myStreamsToday ?? 0;
-      setStreamsInput(todayMine > 0 ? String(todayMine) : '');
+      const todaySaved = json.streamsSummary?.myTodayEntered;
+      setStreamsInput(todaySaved != null ? String(todaySaved) : '');
     } else {
       setData(null);
     }
@@ -421,10 +427,13 @@ export default function TeamFriendsApp() {
     e.preventDefault();
     if (!data) return;
     const count = Number(streamsInput);
-    if (!Number.isFinite(count) || count < 0 || count > 5000) {
-      notify('Informe um número de streams entre 0 e 5000.');
+    if (!Number.isFinite(count) || count < 0 || count > MAX_MINUTES) {
+      notify(`Informe um número de minutos entre 0 e ${MAX_MINUTES.toLocaleString('pt-BR')}.`);
       return;
     }
+
+    const prevBase = data.streamsSummary?.myPreviousTotal ?? 0;
+    const gainedNow = Math.max(0, Math.round(count) - prevBase);
 
     setSavingStreams(true);
     try {
@@ -438,12 +447,16 @@ export default function TeamFriendsApp() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error(json?.error || 'Não foi possível salvar seus streams.');
+        throw new Error(json?.error || 'Não foi possível salvar seus minutos.');
       }
       await loadDashboard();
-      notify(`Streams de hoje salvos: ${count} no Taehyung 🎵`);
+      notify(
+        prevBase > 0
+          ? `Atualizado para ${Math.round(count).toLocaleString('pt-BR')} min (+${gainedNow.toLocaleString('pt-BR')} min hoje) 🎵`
+          : `Total salvo: ${Math.round(count).toLocaleString('pt-BR')} min no Tae 🎵`
+      );
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Erro ao salvar streams.');
+      notify(err instanceof Error ? err.message : 'Erro ao salvar minutos.');
     } finally {
       setSavingStreams(false);
     }
@@ -521,12 +534,14 @@ export default function TeamFriendsApp() {
     const scoreTime = formatBrDateTime(config.score_updated_at);
     const hasFormsMetric = typeof teamSummary.formsToday === 'number';
     const totalAcc = streamsSummary?.teamStreamsTotal ?? 0;
+    const gainedToday = streamsSummary?.teamStreamsToday ?? 0;
+    const gainedYesterday = streamsSummary?.teamStreamsYesterday ?? 0;
 
     const lines = [
       `🩷 *RESUMO TEAM FRI(END)S* (${formatDayMonth(data.today)})`,
       `📊 Placar de referência: FRI(END)S ${config.score_friends} x ${config.score_slow_dancing} Slow Dancing${scoreTime ? ` (atualizado ${scoreTime})` : ''}`,
-      streamsSummary && (streamsSummary.teamStreamsToday > 0 || totalAcc > 0)
-        ? `🎵 Streams hoje: *${streamsSummary.teamStreamsToday.toLocaleString('pt-BR')} / ${streamsSummary.dailyGoal.toLocaleString('pt-BR')}* (${streamsSummary.membersStreamedToday} pessoas) | Acumulado: *${totalAcc.toLocaleString('pt-BR')}* (~${formatEstimatedTime(totalAcc)})`
+      streamsSummary && (gainedToday > 0 || totalAcc > 0)
+        ? `⏱️ Minutagem hoje: *+${gainedToday.toLocaleString('pt-BR')} min* / meta ${streamsSummary.dailyGoal.toLocaleString('pt-BR')} (${streamsSummary.membersStreamedToday} pessoas) | Ontem: +${gainedYesterday.toLocaleString('pt-BR')} min | Geral acumulado: *${totalAcc.toLocaleString('pt-BR')} min* (${formatMinutesToHours(totalAcc)})`
         : null,
       `✅ Ativos hoje: *${teamSummary.activeToday}/${teamSummary.capacity}* (${teamSummary.accountsActiveToday} ${teamSummary.accountsActiveToday === 1 ? 'conta rodando' : 'contas rodando'})`,
       `☀️ Diurna hoje: *${teamSummary.diurnaToday}* | 🌙 Noturna: *${teamSummary.noturnaRecent}*${hasFormsMetric ? ` | 📝 Forms: *${teamSummary.formsToday}*` : ''}`,
@@ -534,7 +549,7 @@ export default function TeamFriendsApp() {
       config.dynamic_active
         ? `🚨 *DINÂMICA ON:* ${teamSummary.dynamicPrintsCount}/${config.dynamic_goal} prints enviados!`
         : null,
-      `🎀 Quem ainda não subiu o print ou os streams de hoje, bora atualizar no site! #TEAMFRIENDS`,
+      `🎀 Quem ainda não subiu o print ou atualizou os minutos de hoje, bora registrar no site! #TEAMFRIENDS`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -812,6 +827,16 @@ export default function TeamFriendsApp() {
   );
   const myStreamsToday = data.streamsSummary?.myStreamsToday ?? 0;
   const myStreamsTotal = data.streamsSummary?.myStreamsTotal ?? 0;
+  const myPreviousTotal = data.streamsSummary?.myPreviousTotal ?? 0;
+  const dailyHistory = data.streamsSummary?.dailyHistory ?? [];
+  const maxHistoryGain = Math.max(1, dailyStreamGoal, ...dailyHistory.map((h) => h.gained));
+
+  const typedMinutes = streamsInput.trim() === '' ? null : Number(streamsInput);
+  const previewDelta =
+    typedMinutes !== null && Number.isFinite(typedMinutes)
+      ? Math.round(typedMinutes) - myPreviousTotal
+      : null;
+
   const pcHelpers = data.pcHelpers ?? [];
 
   const myStatusToday: DailyStatusKey =
@@ -937,7 +962,7 @@ export default function TeamFriendsApp() {
               </div>
             )}
 
-            {/* Status rápido do dia (para apoio nas rondas) */}
+            {/* Status rápido do dia */}
             <div className="rounded-2xl border border-pink-200/80 bg-pink-50/50 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#881347]">
@@ -972,16 +997,16 @@ export default function TeamFriendsApp() {
               </div>
             </div>
 
-            {/* Contador de Streams + Acumulado da Campanha */}
+            {/* Minutagem no Spotify (cálculo automático da diferença diária + acumulado) */}
             <div className="rounded-2xl border border-pink-200 bg-white p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#881347]">
                   <Music2 className="w-3.5 h-3.5 text-[#DB2777] shrink-0" />
-                  Streams no Tae Hoje
+                  Minutos no Tae Hoje
                 </span>
                 <span className="shrink-0 rounded-full bg-pink-100 px-2 py-0.5 text-[10px] font-bold text-[#881347] tabular-nums">
-                  {teamStreamsToday.toLocaleString('pt-BR')} /{' '}
-                  {dailyStreamGoal.toLocaleString('pt-BR')} ({teamStreamsPct}%)
+                  +{teamStreamsToday.toLocaleString('pt-BR')} /{' '}
+                  {dailyStreamGoal.toLocaleString('pt-BR')} min ({teamStreamsPct}%)
                 </span>
               </div>
 
@@ -994,69 +1019,132 @@ export default function TeamFriendsApp() {
 
               {teamStreamsToday >= dailyStreamGoal && dailyStreamGoal > 0 && (
                 <p className="text-[11px] font-bold text-emerald-700">
-                  🎉 Meta de hoje batida! (+
-                  {(teamStreamsToday - dailyStreamGoal).toLocaleString('pt-BR')} acima da meta)
+                  🎉 Meta diária batida! (+
+                  {(teamStreamsToday - dailyStreamGoal).toLocaleString('pt-BR')} min acima da meta)
                 </p>
               )}
 
-              {/* Acumulado da campanha (ontem + total + minutagem estimada) */}
+              {/* Resumo: Geral acumulado + Ganho de ontem */}
               <div className="grid grid-cols-2 gap-2 rounded-xl bg-pink-50/75 p-2.5 text-[11px] tabular-nums">
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/75">
-                    Acumulado do Time
+                    Acumulado Geral
                   </p>
                   <p className="font-display text-base font-extrabold text-[#5B1032]">
-                    {teamStreamsTotal.toLocaleString('pt-BR')} streams
+                    {teamStreamsTotal.toLocaleString('pt-BR')} min
                   </p>
                   <p className="text-[10px] text-[#7A284B]">
-                    ⏱️ ~{formatEstimatedTime(teamStreamsTotal)} ouvidos
+                    ⏱️ {formatMinutesToHours(teamStreamsTotal)} no total
                   </p>
                 </div>
                 <div className="min-w-0 border-l border-pink-200/80 pl-2.5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/75">
-                    Ontem ({formatDayMonth(data.yesterday)})
+                    Ganho ontem ({formatDayMonth(data.yesterday)})
                   </p>
                   <p className="font-display text-base font-extrabold text-[#DB2777]">
-                    {teamStreamsYesterday.toLocaleString('pt-BR')}
+                    +{teamStreamsYesterday.toLocaleString('pt-BR')} min
                   </p>
                   <p className="text-[10px] text-[#7A284B]">
                     {data.streamsSummary?.membersStreamedToday ?? 0}{' '}
                     {(data.streamsSummary?.membersStreamedToday ?? 0) === 1
-                      ? 'pessoa hoje'
-                      : 'pessoas hoje'}
+                      ? 'atualizou hoje'
+                      : 'atualizaram hoje'}
                   </p>
                 </div>
               </div>
 
-              <form onSubmit={handleSaveStreams} className="flex items-center gap-2">
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={5000}
-                  placeholder="Seus streams de hoje (ex: 85)"
-                  value={streamsInput}
-                  onChange={(e) => setStreamsInput(e.target.value)}
-                  className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-pink-200 bg-pink-50/40 px-3 py-2 text-sm text-[#5B1032] outline-none focus:border-[#DB2777]"
-                />
-                <button
-                  type="submit"
-                  disabled={savingStreams}
-                  className="shrink-0 min-h-[42px] rounded-xl bg-[#5B1032] px-4 py-2 text-xs font-bold text-white active:scale-95 transition disabled:opacity-50"
-                >
-                  {savingStreams ? '...' : 'Salvar'}
-                </button>
+              {/* Evolução diária dos últimos dias para acompanhar desempenho */}
+              {dailyHistory.length > 0 && (
+                <div className="space-y-1.5 pt-0.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/80">
+                    Evolução diária do time (ganho por dia)
+                  </p>
+                  <div className="space-y-1">
+                    {dailyHistory.map((h) => {
+                      const pct = Math.min(100, Math.round((h.gained / maxHistoryGain) * 100));
+                      const isTodayRow = h.date === data.today;
+                      return (
+                        <div key={h.date} className="flex items-center gap-2 text-[10px] tabular-nums">
+                          <span
+                            className={`w-10 shrink-0 font-bold ${
+                              isTodayRow ? 'text-[#DB2777]' : 'text-[#7A284B]'
+                            }`}
+                          >
+                            {isTodayRow ? 'Hoje' : formatDayMonth(h.date)}
+                          </span>
+                          <div className="flex-1 h-2 rounded-full bg-pink-100 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${
+                                isTodayRow ? 'bg-[#DB2777]' : 'bg-[#881347]/60'
+                              }`}
+                              style={{ width: `${h.gained > 0 ? Math.max(5, pct) : 0}%` }}
+                            />
+                          </div>
+                          <span className="w-16 text-right font-bold text-[#5B1032] shrink-0">
+                            +{h.gained.toLocaleString('pt-BR')}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <form onSubmit={handleSaveStreams} className="space-y-1.5">
+                <p className="text-[10px] text-[#7A284B] leading-snug">
+                  Digite seu <strong>total acumulado atual</strong> de minutos no Spotify (ex.: ontem{' '}
+                  <strong>3.000</strong> → hoje <strong>3.500</strong> conta{' '}
+                  <strong>+500 min</strong>).
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={MAX_MINUTES}
+                    placeholder={
+                      myPreviousTotal > 0
+                        ? `Total atual (último: ${myPreviousTotal.toLocaleString('pt-BR')})`
+                        : 'Seu total em min (ex: 3000)'
+                    }
+                    value={streamsInput}
+                    onChange={(e) => setStreamsInput(e.target.value)}
+                    className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-pink-200 bg-pink-50/40 px-3 py-2 text-sm text-[#5B1032] outline-none focus:border-[#DB2777]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingStreams}
+                    className="shrink-0 min-h-[42px] rounded-xl bg-[#5B1032] px-4 py-2 text-xs font-bold text-white active:scale-95 transition disabled:opacity-50"
+                  >
+                    {savingStreams ? '...' : 'Salvar'}
+                  </button>
+                </div>
+
+                {previewDelta !== null && myPreviousTotal > 0 && previewDelta < 0 && (
+                  <p className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">
+                    ⚠️ Seu último total foi {myPreviousTotal.toLocaleString('pt-BR')} min. Digite o
+                    novo total acumulado (ex.: {(myPreviousTotal + 500).toLocaleString('pt-BR')})
+                    para contar seu ganho de hoje.
+                  </p>
+                )}
+
+                {previewDelta !== null && myPreviousTotal > 0 && previewDelta >= 0 && (
+                  <p className="text-[10px] font-semibold text-emerald-700 leading-snug">
+                    ✅ Vai somar <strong>+{previewDelta.toLocaleString('pt-BR')} min</strong> (
+                    {formatMinutesToHours(previewDelta)}) no geral de hoje.
+                  </p>
+                )}
               </form>
 
-              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#7A284B] tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#7A284B] tabular-nums border-t border-pink-100 pt-2">
                 <span>
-                  Você hoje: <strong>{myStreamsToday}</strong>
+                  Seu ganho hoje: <strong>+{myStreamsToday.toLocaleString('pt-BR')} min</strong>
                   {data.member.personal_stream_goal
-                    ? ` / meta ${data.member.personal_stream_goal}`
+                    ? ` / meta ${data.member.personal_stream_goal.toLocaleString('pt-BR')}`
                     : ''}
                 </span>
                 <span>
-                  Seu acumulado: <strong>{myStreamsTotal.toLocaleString('pt-BR')}</strong>
+                  Seu total: <strong>{myStreamsTotal.toLocaleString('pt-BR')} min</strong>
                 </span>
               </div>
             </div>
@@ -1871,7 +1959,6 @@ export default function TeamFriendsApp() {
                 />
               </div>
 
-              {/* Família Spotify */}
               <div className="min-w-0">
                 <label className="text-xs font-bold text-[#881347]">
                   Minha Família Spotify (opcional)
@@ -1904,12 +1991,12 @@ export default function TeamFriendsApp() {
                   />
                 </div>
                 <div className="min-w-0">
-                  <label className="text-xs font-bold text-[#881347]">Meta pessoal/dia</label>
+                  <label className="text-xs font-bold text-[#881347]">Meta min/dia</label>
                   <input
                     type="number"
                     inputMode="numeric"
                     min={0}
-                    max={5000}
+                    max={50000}
                     placeholder="Opcional"
                     value={profStreamGoal}
                     onChange={(e) => setProfStreamGoal(e.target.value)}
@@ -1918,7 +2005,6 @@ export default function TeamFriendsApp() {
                 </div>
               </div>
 
-              {/* Contatos opcionais */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
                 <div className="min-w-0">
                   <label className="text-xs font-bold text-[#881347]">
