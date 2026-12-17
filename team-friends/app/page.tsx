@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { compressPrint } from '@/lib/compressPrint';
+import { InAppBrowserBanner } from '@/components/InAppBrowserBanner';
 
 type Tab = 'inicio' | 'checkin' | 'ranking' | 'team' | 'perfil';
 
@@ -144,6 +145,7 @@ export default function TeamFriendsApp() {
   const [accountsUsed, setAccountsUsed] = useState('1');
   const [sentOfficial, setSentOfficial] = useState(true);
   const [printFile, setPrintFile] = useState<File | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [profNick, setProfNick] = useState('');
@@ -187,10 +189,10 @@ export default function TeamFriendsApp() {
         accounts_count: Number(accountsInput) || 1,
       }),
     });
-    const json = await res.json();
+    const json = await res.json().catch(() => null);
     setAuthBusy(false);
     if (!res.ok) {
-      setAuthError(json.error || 'Erro ao entrar.');
+      setAuthError(json?.error || 'Erro ao entrar.');
       return;
     }
     await loadDashboard();
@@ -204,11 +206,18 @@ export default function TeamFriendsApp() {
     setAccountsUsed(String(data?.member.accounts_count || 1));
     setSentOfficial(true);
     setPrintFile(null);
+    setModalError(null);
+  }
+
+  function closeDayModal() {
+    setModalDay(null);
+    setModalError(null);
   }
 
   async function handleSaveCheckin(e: React.FormEvent) {
     e.preventDefault();
     if (!modalDay) return;
+    setModalError(null);
     setSubmitting(true);
 
     try {
@@ -221,20 +230,31 @@ export default function TeamFriendsApp() {
 
       if (printFile) {
         const compressed = await compressPrint(printFile);
-        fd.append('file', compressed, 'print.webp');
+        fd.append('file', compressed, compressed.name || 'print.jpg');
       }
 
       const res = await fetch('/api/checkins', { method: 'POST', body: fd });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Erro ao enviar');
 
-      setModalDay(null);
+      if (res.status === 413) {
+        throw new Error(
+          'O print ficou grande demais para enviar. Tente tirar um print comum da tela ou abrir o site no Chrome/Safari.'
+        );
+      }
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(json?.error || 'Não foi possível salvar o check-in. Tente novamente.');
+      }
+
+      closeDayModal();
       await loadDashboard();
       notify(
         printFile ? 'Print comprimido e enviado para conferência 🩷' : 'Check-in registrado 🩷'
       );
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Erro ao salvar check-in');
+      const msg = err instanceof Error ? err.message : 'Erro ao salvar check-in.';
+      setModalError(msg);
+      notify(msg);
     } finally {
       setSubmitting(false);
     }
@@ -345,7 +365,10 @@ export default function TeamFriendsApp() {
 
   if (!data) {
     return (
-      <main className="min-h-dvh w-full flex items-center justify-center p-4">
+      <main className="min-h-dvh w-full flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-md min-w-0">
+          <InAppBrowserBanner />
+        </div>
         <div className="friends-card w-full max-w-md min-w-0 rounded-[28px] p-5 sm:p-7 space-y-6">
           <div className="text-center space-y-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-3 py-1 text-xs font-bold text-[#9D174D]">
@@ -451,10 +474,12 @@ export default function TeamFriendsApp() {
   return (
     <div className="min-h-dvh w-full pb-nav-safe px-3 pt-3 sm:pt-5 max-w-md mx-auto">
       {toast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm text-center rounded-2xl bg-[#5B1032] px-4 py-3 text-xs font-semibold text-pink-50 shadow-xl">
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[70] w-[calc(100%-2rem)] max-w-sm text-center rounded-2xl bg-[#5B1032] px-4 py-3 text-xs font-semibold text-pink-50 shadow-xl">
           {toast}
         </div>
       )}
+
+      <InAppBrowserBanner />
 
       {data.mockMode && (
         <div className="mb-2.5 rounded-2xl bg-white/85 border border-pink-200 px-3 py-2 text-[11px] font-semibold text-[#881347] text-center">
@@ -667,7 +692,7 @@ export default function TeamFriendsApp() {
                   rel="noreferrer"
                   className="min-h-[48px] flex items-center justify-between gap-2 rounded-2xl border border-[#DB2777]/30 bg-white px-4 py-3 text-xs font-bold text-[#881347] active:scale-[0.99]"
                 >
-                  <span className="truncate">📌 Abrir Formulário Oficial do Dia</span>
+                  <span className="truncate">📌 Formulário Oficial (reserva caso dê erro)</span>
                   <ExternalLink className="w-4 h-4 shrink-0" />
                 </a>
               )}
@@ -692,6 +717,22 @@ export default function TeamFriendsApp() {
               <span className="font-display text-xs font-extrabold tracking-wide text-[#DB2777] shrink-0">
                 FRI(END)S
               </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-2.5 text-[11px] text-emerald-950">
+              <span>
+                ✅ <strong>Enviou por aqui?</strong> Não precisa preencher o Forms!
+              </span>
+              {data.config.official_form_url && (
+                <a
+                  href={data.config.official_form_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-bold underline text-emerald-800 shrink-0"
+                >
+                  Deu erro? Use o Forms reserva
+                </a>
+              )}
             </div>
 
             <div className="grid grid-cols-2 divide-x divide-pink-200/80 rounded-2xl border border-pink-200/90 bg-white py-3 text-center">
@@ -1089,12 +1130,17 @@ export default function TeamFriendsApp() {
               </div>
               <button
                 type="button"
-                onClick={() => setModalDay(null)}
+                onClick={closeDayModal}
                 className="shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-pink-50 text-[#881347]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            <p className="rounded-xl bg-pink-50 px-3 py-2 text-[11px] leading-relaxed text-[#7A284B]">
+              📌 <strong>Envie um período por vez:</strong> anexe o print, toque em confirmar e só
+              depois abra o dia novamente para enviar o próximo período.
+            </p>
 
             {modalDayInfo && (
               <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
@@ -1128,7 +1174,10 @@ export default function TeamFriendsApp() {
                 <button
                   type="button"
                   key={k}
-                  onClick={() => setPeriod(k)}
+                  onClick={() => {
+                    setPeriod(k);
+                    setModalError(null);
+                  }}
                   className={`min-h-[44px] min-w-0 rounded-xl border px-1 py-2 active:scale-95 transition ${
                     period === k
                       ? 'border-[#DB2777] bg-pink-100 text-[#5B1032]'
@@ -1212,7 +1261,10 @@ export default function TeamFriendsApp() {
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={(e) => setPrintFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  setPrintFile(e.target.files?.[0] ?? null);
+                  setModalError(null);
+                }}
               />
             </label>
 
@@ -1225,6 +1277,12 @@ export default function TeamFriendsApp() {
               />
               Já enviei também no formulário oficial de hoje
             </label>
+
+            {modalError && (
+              <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800 leading-relaxed">
+                ⚠️ {modalError}
+              </div>
+            )}
 
             <button
               disabled={submitting}
