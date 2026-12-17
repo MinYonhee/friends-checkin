@@ -17,6 +17,32 @@ type CheckinDbRow = {
   created_at: string;
 };
 
+type MemberCardRow = {
+  id: string;
+  card_code: string;
+  rarity: 'B' | 'A' | 'S' | 'R';
+  opened_at: string;
+};
+
+type StreamRow = {
+  member_id: string;
+  stream_date: string;
+  streams_count: number;
+};
+
+type MemberDbRow = {
+  id: string;
+  handle_x: string;
+  nickname: string;
+  role: 'member' | 'admin';
+  has_stationhead: boolean;
+  accounts_count: number;
+  personal_stream_goal?: number | null;
+  is_pc_helper?: boolean;
+  pc_helper_hours?: string | null;
+  is_active?: boolean;
+};
+
 function toBrDate(iso: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(iso));
 }
@@ -65,8 +91,8 @@ async function fetchAllValidCheckins(): Promise<CheckinDbRow[]> {
 }
 
 export async function GET() {
-  const member = await getSessionMember();
-  if (!member) return NextResponse.json({ authenticated: false }, { status: 200 });
+  const sessionMember = await getSessionMember();
+  if (!sessionMember) return NextResponse.json({ authenticated: false }, { status: 200 });
 
   const todayBr = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo',
@@ -77,37 +103,82 @@ export async function GET() {
   const yesterdayBr = yDate.toISOString().slice(0, 10);
 
   let config;
-  let members;
-  let rawCheckins: CheckinDbRow[];
+  let allMembers: MemberDbRow[] = [];
+  let rawCheckins: CheckinDbRow[] = [];
+  let myCards: MemberCardRow[] = [];
+  let allStreams: StreamRow[] = [];
 
   if (isMockMode) {
-    const db = getMockDb();
+    const db = getMockDb() as ReturnType<typeof getMockDb> & {
+      memberCards?: Array<MemberCardRow & { member_id: string }>;
+      dailyStreams?: StreamRow[];
+    };
     config = db.config;
-    members = db.members;
+    allMembers = db.members as MemberDbRow[];
     rawCheckins = db.checkins.filter(
       (c) => c.validation_status !== 'rejected'
     ) as CheckinDbRow[];
+    myCards = (db.memberCards ?? [])
+      .filter((c) => c.member_id === sessionMember.id)
+      .map(({ id, card_code, rarity, opened_at }) => ({ id, card_code, rarity, opened_at }));
+    allStreams = db.dailyStreams ?? [];
   } else {
-    const [cfgRes, memRes, allCheckins] = await Promise.all([
+    const [cfgRes, memRes, allCheckins, cardsRes, streamsRes] = await Promise.all([
       supabaseAdmin.from('team_config').select('*').eq('id', 1).single(),
       supabaseAdmin
         .from('members')
-        .select('id, handle_x, nickname, role, has_stationhead, accounts_count'),
+        .select(
+          'id, handle_x, nickname, role, has_stationhead, accounts_count, personal_stream_goal, is_pc_helper, pc_helper_hours, is_active'
+        ),
       fetchAllValidCheckins(),
+      supabaseAdmin
+        .from('member_cards')
+        .select('id, card_code, rarity, opened_at')
+        .eq('member_id', sessionMember.id)
+        .order('opened_at', { ascending: false }),
+      supabaseAdmin
+        .from('daily_streams')
+        .select('member_id, stream_date, streams_count')
+        .gte('stream_date', CAMPAIGN_START),
     ]);
+
     config = cfgRes.data;
-    members = memRes.data ?? [];
+    allMembers = (memRes.data ?? []) as MemberDbRow[];
     rawCheckins = allCheckins;
+    myCards = (cardsRes.data ?? []) as MemberCardRow[];
+    allStreams = (streamsRes.data ?? []) as StreamRow[];
   }
 
-  // Ignora datas anteriores à estreia (14/12) ou futuras
+  const members = allMembers.filter((m) => m.is_active !== false);
+  const fullMember = allMembers.find((m) => m.id === sessionMember.id) ?? sessionMember;
+
   const checkins = rawCheckins.filter(
     (c) => c.checkin_date >= CAMPAIGN_START && c.checkin_date <= todayBr
   );
 
-  const myCheckins = checkins.filter((c) => c.member_id === member.id);
+  const myCheckins = checkins.filter((c) => c.member_id === sessionMember.id);
+  const packsAvailable = Math.max(0, myCheckins.length - myCards.length);
 
-  // Conta como ativo hoje quem marcou o dia de hoje OU enviou hoje a noturna de ontem
+  // Streams de hoje e totais da campanha
+  const todayStreamsList = allStreams.filter((s) => s.stream_date === todayBr);
+  const teamStreamsToday = todayStreamsList.reduce((sum, s) => sum + (s.streams_count || 0), 0);
+  const membersStreamedToday = todayStreamsList.filter((s) => (s.streams_count || 0) > 0).length;
+  const myStreamsToday =
+    todayStreamsList.find((s) => s.member_id === sessionMember.id)?.streams_count ?? 0;
+  const myStreamsTotal = allStreams
+    .filter((s) => s.member_id === sessionMember.id)
+    .reduce((sum, s) => sum + (s.streams_count || 0), 0);
+
+  // Voluntárias do Mural de PC / Notebook
+  const pcHelpers = members
+    .filter((m) => m.is_pc_helper)
+    .map((m) => ({
+      id: m.id,
+      nickname: m.nickname,
+      handle_x: m.handle_x,
+      pc_helper_hours: m.pc_helper_hours || 'Combinar no grupo',
+    }));
+
   const activeTodaySet = new Set<string>();
   const diurnaTodaySet = new Set<string>();
   const noturnaRecentSet = new Set<string>();
@@ -200,17 +271,27 @@ export async function GET() {
     };
   });
 
-  const meStats = ranking.find((r) => r.id === member.id);
+  const meStats = ranking.find((r) => r.id === sessionMember.id);
 
   return NextResponse.json({
     authenticated: true,
     mockMode: isMockMode,
     today: todayBr,
     yesterday: yesterdayBr,
-    member,
+    member: fullMember,
     meStats,
     config,
     myCheckins,
+    myCards,
+    packsAvailable,
+    streamsSummary: {
+      teamStreamsToday,
+      dailyGoal: config?.daily_stream_goal || 5000,
+      membersStreamedToday,
+      myStreamsToday,
+      myStreamsTotal,
+    },
+    pcHelpers,
     teamSummary: {
       registered: members.length,
       capacity: 110,

@@ -13,8 +13,11 @@ import {
   ExternalLink,
   Flame,
   Home,
+  Laptop,
   LogOut,
+  Megaphone,
   Moon,
+  Music2,
   Radio,
   Shield,
   Sparkles,
@@ -28,10 +31,8 @@ import {
 import { compressPrint } from '@/lib/compressPrint';
 import { InAppBrowserBanner } from '@/components/InAppBrowserBanner';
 import { QuickGuideModal } from '@/components/QuickGuideModal';
-import {
-  CollectibleCardsSection,
-  computeCollectibleCards,
-} from '@/components/CollectibleCards';
+import { CollectibleCardsSection, OwnedCardRow } from '@/components/CollectibleCards';
+import { PHOTOCARDS } from '@/lib/photocards';
 
 type Tab = 'inicio' | 'checkin' | 'ranking' | 'team' | 'perfil';
 
@@ -57,6 +58,9 @@ type DashboardData = {
     role: 'member' | 'admin';
     has_stationhead: boolean;
     accounts_count: number;
+    personal_stream_goal?: number | null;
+    is_pc_helper?: boolean;
+    pc_helper_hours?: string | null;
   };
   meStats: {
     days_complete: number;
@@ -67,6 +71,8 @@ type DashboardData = {
   config: {
     playlist_diurna_url: string;
     playlist_noturna_url: string;
+    playlist_curta_url?: string;
+    playlist_alternativa_url?: string;
     playlists_updated_at: string | null;
     official_form_url: string;
     score_friends: number;
@@ -76,8 +82,25 @@ type DashboardData = {
     dynamic_title: string;
     dynamic_url: string;
     dynamic_goal: number;
+    daily_notice?: string;
+    daily_stream_goal?: number;
   };
   myCheckins: CheckinRow[];
+  myCards?: OwnedCardRow[];
+  packsAvailable?: number;
+  streamsSummary?: {
+    teamStreamsToday: number;
+    dailyGoal: number;
+    membersStreamedToday: number;
+    myStreamsToday: number;
+    myStreamsTotal: number;
+  };
+  pcHelpers?: Array<{
+    id: string;
+    nickname: string;
+    handle_x: string;
+    pc_helper_hours: string;
+  }>;
   teamSummary: {
     registered: number;
     capacity: number;
@@ -179,9 +202,17 @@ export default function TeamFriendsApp() {
   const [modalError, setModalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Bloco 3C: Contador de Streams de hoje
+  const [streamsInput, setStreamsInput] = useState('');
+  const [savingStreams, setSavingStreams] = useState(false);
+
+  // Perfil (inclui Mural de PC + Meta pessoal de streams)
   const [profNick, setProfNick] = useState('');
   const [profSH, setProfSH] = useState(false);
   const [profAccounts, setProfAccounts] = useState('1');
+  const [profStreamGoal, setProfStreamGoal] = useState('');
+  const [profPcHelper, setProfPcHelper] = useState(false);
+  const [profPcHours, setProfPcHours] = useState('');
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -196,6 +227,13 @@ export default function TeamFriendsApp() {
       setProfNick(json.member.nickname);
       setProfSH(json.member.has_stationhead);
       setProfAccounts(String(json.member.accounts_count || 1));
+      setProfStreamGoal(
+        json.member.personal_stream_goal ? String(json.member.personal_stream_goal) : ''
+      );
+      setProfPcHelper(Boolean(json.member.is_pc_helper));
+      setProfPcHours(json.member.pc_helper_hours || '');
+      const todayMine = json.streamsSummary?.myStreamsToday ?? 0;
+      setStreamsInput(todayMine > 0 ? String(todayMine) : '');
     } else {
       setData(null);
     }
@@ -291,6 +329,38 @@ export default function TeamFriendsApp() {
     }
   }
 
+  async function handleSaveStreams(e: React.FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+    const count = Number(streamsInput);
+    if (!Number.isFinite(count) || count < 0 || count > 5000) {
+      notify('Informe um número de streams entre 0 e 5000.');
+      return;
+    }
+
+    setSavingStreams(true);
+    try {
+      const res = await fetch('/api/streams', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stream_date: data.today,
+          streams_count: count,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(json?.error || 'Não foi possível salvar seus streams.');
+      }
+      await loadDashboard();
+      notify(`Streams de hoje salvos: ${count} no Taehyung 🎵`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erro ao salvar streams.');
+    } finally {
+      setSavingStreams(false);
+    }
+  }
+
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     const res = await fetch('/api/auth', {
@@ -300,11 +370,16 @@ export default function TeamFriendsApp() {
         nickname: profNick,
         has_stationhead: profSH,
         accounts_count: Number(profAccounts) || 1,
+        personal_stream_goal: profStreamGoal ? Number(profStreamGoal) : null,
+        is_pc_helper: profPcHelper,
+        pc_helper_hours: profPcHours,
       }),
     });
     if (res.ok) {
       await loadDashboard();
       notify('Perfil atualizado 🩷');
+    } else {
+      notify('Erro ao salvar perfil.');
     }
   }
 
@@ -315,19 +390,22 @@ export default function TeamFriendsApp() {
 
   function copyWhatsAppSummary() {
     if (!data) return;
-    const { teamSummary, config } = data;
+    const { teamSummary, config, streamsSummary } = data;
     const scoreTime = formatBrDateTime(config.score_updated_at);
     const hasFormsMetric = typeof teamSummary.formsToday === 'number';
     const lines = [
       `🩷 *RESUMO TEAM FRI(END)S* (${formatDayMonth(data.today)})`,
       `📊 Placar de referência: FRI(END)S ${config.score_friends} x ${config.score_slow_dancing} Slow Dancing${scoreTime ? ` (atualizado ${scoreTime})` : ''}`,
+      streamsSummary && streamsSummary.teamStreamsToday > 0
+        ? `🎵 Streams registrados hoje no site: *${streamsSummary.teamStreamsToday.toLocaleString('pt-BR')} / ${streamsSummary.dailyGoal.toLocaleString('pt-BR')}* (${streamsSummary.membersStreamedToday} pessoas)`
+        : null,
       `✅ Ativos hoje: *${teamSummary.activeToday}/${teamSummary.capacity}* (${teamSummary.accountsActiveToday} ${teamSummary.accountsActiveToday === 1 ? 'conta rodando' : 'contas rodando'})`,
       `☀️ Diurna hoje: *${teamSummary.diurnaToday}* | 🌙 Noturna: *${teamSummary.noturnaRecent}*${hasFormsMetric ? ` | 📝 Forms: *${teamSummary.formsToday}*` : ''}`,
       `🎧 Prontos na Stationhead: *${teamSummary.stationheadReady}*`,
       config.dynamic_active
         ? `🚨 *DINÂMICA ON:* ${teamSummary.dynamicPrintsCount}/${config.dynamic_goal} prints enviados!`
         : null,
-      `🎀 Quem ainda não subiu o print, bora garantir o check-in! #TEAMFRIENDS`,
+      `🎀 Quem ainda não subiu o print ou os streams de hoje, bora atualizar no site! #TEAMFRIENDS`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -400,16 +478,12 @@ export default function TeamFriendsApp() {
   }, [data]);
 
   const cardsProgress = useMemo(() => {
-    if (!data) return { unlocked: 0, total: 8 };
-    const list = computeCollectibleCards({
-      checkins: data.myCheckins,
-      daysComplete: data.meStats?.days_complete ?? 0,
-      streak: data.meStats?.streak ?? 0,
-      sininhos: data.meStats?.sininhos ?? 0,
-      accountsCount: data.member.accounts_count || 1,
-      hasStationhead: data.member.has_stationhead,
-    });
-    return { unlocked: list.filter((c) => c.unlocked).length, total: list.length };
+    const unique = new Set((data?.myCards ?? []).map((c) => c.card_code)).size;
+    return {
+      unlocked: unique,
+      total: PHOTOCARDS.length,
+      packs: data?.packsAvailable ?? 0,
+    };
   }, [data]);
 
   if (loading) {
@@ -534,6 +608,16 @@ export default function TeamFriendsApp() {
   const modalDayInfo = modalDay ? dayStatusMap.get(modalDay) : undefined;
   const formsTodayCount = data.teamSummary.formsToday;
 
+  const teamStreamsToday = data.streamsSummary?.teamStreamsToday ?? 0;
+  const dailyStreamGoal = data.streamsSummary?.dailyGoal ?? 5000;
+  const teamStreamsPct = Math.min(
+    100,
+    Math.round((teamStreamsToday / Math.max(1, dailyStreamGoal)) * 100)
+  );
+  const myStreamsToday = data.streamsSummary?.myStreamsToday ?? 0;
+  const myStreamsTotal = data.streamsSummary?.myStreamsTotal ?? 0;
+  const pcHelpers = data.pcHelpers ?? [];
+
   return (
     <div className="min-h-dvh w-full pb-nav-safe px-3 pt-3 sm:pt-5 max-w-md mx-auto">
       {toast && (
@@ -625,6 +709,71 @@ export default function TeamFriendsApp() {
                   <Shield className="w-3.5 h-3.5 shrink-0" /> Admin
                 </Link>
               )}
+            </div>
+
+            {/* Recado do Dia (configurável no /admin) */}
+            {data.config.daily_notice && data.config.daily_notice.trim().length > 0 && (
+              <div className="rounded-2xl border border-[#DB2777]/35 bg-gradient-to-r from-pink-50 to-rose-50 p-3.5 space-y-1">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#DB2777]">
+                  <Megaphone className="w-3.5 h-3.5 shrink-0" /> Recado do Dia
+                </p>
+                <p className="text-xs leading-relaxed text-[#5B1032] whitespace-pre-line">
+                  {data.config.daily_notice}
+                </p>
+              </div>
+            )}
+
+            {/* Contador Diário de Streams no Taehyung + Meta Coletiva */}
+            <div className="rounded-2xl border border-pink-200 bg-white p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#881347]">
+                  <Music2 className="w-3.5 h-3.5 text-[#DB2777] shrink-0" />
+                  Streams no Tae Hoje
+                </span>
+                <span className="shrink-0 rounded-full bg-pink-100 px-2 py-0.5 text-[10px] font-bold text-[#881347] tabular-nums">
+                  {teamStreamsToday.toLocaleString('pt-BR')} /{' '}
+                  {dailyStreamGoal.toLocaleString('pt-BR')} ({teamStreamsPct}%)
+                </span>
+              </div>
+
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-pink-100">
+                <div
+                  className="friends-stripes h-full rounded-full transition-all"
+                  style={{ width: `${teamStreamsToday > 0 ? Math.max(4, teamStreamsPct) : 0}%` }}
+                />
+              </div>
+
+              <form onSubmit={handleSaveStreams} className="flex items-center gap-2">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={5000}
+                  placeholder="Seus streams de hoje (ex: 85)"
+                  value={streamsInput}
+                  onChange={(e) => setStreamsInput(e.target.value)}
+                  className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-pink-200 bg-pink-50/40 px-3 py-2 text-sm text-[#5B1032] outline-none focus:border-[#DB2777]"
+                />
+                <button
+                  type="submit"
+                  disabled={savingStreams}
+                  className="shrink-0 min-h-[42px] rounded-xl bg-[#5B1032] px-4 py-2 text-xs font-bold text-white active:scale-95 transition disabled:opacity-50"
+                >
+                  {savingStreams ? '...' : 'Salvar'}
+                </button>
+              </form>
+
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#7A284B] tabular-nums">
+                <span>
+                  Você hoje: <strong>{myStreamsToday}</strong>
+                  {data.member.personal_stream_goal
+                    ? ` / meta ${data.member.personal_stream_goal}`
+                    : ''}
+                </span>
+                <span>
+                  Seu total: <strong>{myStreamsTotal.toLocaleString('pt-BR')}</strong>
+                </span>
+              </div>
             </div>
 
             {/* Agenda fixa das Dinâmicas Surpresa */}
@@ -738,7 +887,7 @@ export default function TeamFriendsApp() {
               </p>
             </div>
 
-            {/* Playlists Diurna e Noturna */}
+            {/* Playlists Diurna, Noturna + Extras (Curta / KTHBR) */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#881347]">
@@ -793,6 +942,34 @@ export default function TeamFriendsApp() {
                     <span className="text-[11px] text-[#9D174D]/60">Aguardando link</span>
                   </div>
                 )}
+
+                {data.config.playlist_curta_url && (
+                  <a
+                    href={data.config.playlist_curta_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-h-[72px] min-w-0 flex flex-col justify-between gap-1 rounded-2xl border border-pink-200 bg-white p-3 active:scale-[0.98] transition"
+                  >
+                    <span className="text-xs font-bold text-[#881347] leading-tight">
+                      ⏱️ Playlist Curta (1h)
+                    </span>
+                    <span className="text-[11px] text-[#9D174D]/80">Para intervalos ↗</span>
+                  </a>
+                )}
+
+                {data.config.playlist_alternativa_url && (
+                  <a
+                    href={data.config.playlist_alternativa_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-h-[72px] min-w-0 flex flex-col justify-between gap-1 rounded-2xl border border-pink-200 bg-white p-3 active:scale-[0.98] transition"
+                  >
+                    <span className="text-xs font-bold text-[#5B1032] leading-tight">
+                      🎶 Alternativa KTHBR
+                    </span>
+                    <span className="text-[11px] text-[#9D174D]/80">Abrir no Spotify ↗</span>
+                  </a>
+                )}
               </div>
 
               {/* Botão Guia Rápido */}
@@ -843,7 +1020,9 @@ export default function TeamFriendsApp() {
                 className="inline-flex items-center gap-1 rounded-full bg-pink-100 px-2.5 py-1 text-[11px] font-bold text-[#881347] active:scale-95 shrink-0"
               >
                 <Sparkles className="w-3 h-3 text-[#DB2777]" />
-                {cardsProgress.unlocked}/{cardsProgress.total} cards
+                {cardsProgress.packs > 0
+                  ? `🎁 ${cardsProgress.packs} ${cardsProgress.packs === 1 ? 'pacotinho' : 'pacotinhos'}`
+                  : `${cardsProgress.unlocked}/${cardsProgress.total} cards`}
               </button>
             </div>
 
@@ -1133,6 +1312,45 @@ export default function TeamFriendsApp() {
               </div>
             </div>
 
+            {/* Mural de PC / Notebook */}
+            <div className="rounded-2xl border border-pink-200 bg-pink-50/65 p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#5B1032]">
+                  <Laptop className="w-4 h-4 text-[#DB2777] shrink-0" />
+                  Mural de Apoio PC / Notebook
+                </p>
+                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#881347] tabular-nums">
+                  {pcHelpers.length} {pcHelpers.length === 1 ? 'voluntária' : 'voluntárias'}
+                </span>
+              </div>
+              {pcHelpers.length === 0 ? (
+                <p className="text-[11px] text-[#7A284B]">
+                  Tem PC/notebook livre para ajudar a rodar contas de quem está pausando no celular?
+                  Ative a opção no seu <strong>Perfil</strong>.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {pcHelpers.map((h) => (
+                    <div
+                      key={h.id}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs border border-pink-100"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#5B1032] truncate">{h.nickname}</p>
+                        <p className="text-[10px] text-[#9D174D]/75 truncate">{h.handle_x}</p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-pink-100 px-2 py-0.5 text-[10px] font-semibold text-[#881347]">
+                        {h.pc_helper_hours}
+                      </span>
+                    </div>
+                  ))}
+                  <p className="text-[10px] text-[#7A284B]/85 leading-snug pt-0.5">
+                    🔒 Combine sempre no privado e use senhas temporárias apenas em contas secundárias.
+                  </p>
+                </div>
+              )}
+            </div>
+
             <button
               onClick={copyWhatsAppSummary}
               className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5B1032] px-3 py-3 text-xs font-bold text-white text-center leading-tight active:scale-[0.99]"
@@ -1257,17 +1475,32 @@ export default function TeamFriendsApp() {
                 />
               </div>
 
-              <div className="min-w-0">
-                <label className="text-xs font-bold text-[#881347]">Quantas contas você usa?</label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={20}
-                  value={profAccounts}
-                  onChange={(e) => setProfAccounts(e.target.value)}
-                  className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-base"
-                />
+              <div className="grid grid-cols-2 gap-2.5 min-w-0">
+                <div className="min-w-0">
+                  <label className="text-xs font-bold text-[#881347]">Contas Spotify</label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={20}
+                    value={profAccounts}
+                    onChange={(e) => setProfAccounts(e.target.value)}
+                    className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-base"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="text-xs font-bold text-[#881347]">Meta pessoal/dia</label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={5000}
+                    placeholder="Opcional"
+                    value={profStreamGoal}
+                    onChange={(e) => setProfStreamGoal(e.target.value)}
+                    className="mt-1 w-full min-w-0 min-h-[46px] rounded-2xl border border-pink-200 bg-white px-3.5 py-2.5 text-base"
+                  />
+                </div>
               </div>
 
               <label className="flex items-center gap-3 rounded-2xl border border-pink-200 bg-pink-50/70 p-3.5 text-xs font-semibold text-[#5B1032] leading-snug">
@@ -1279,6 +1512,28 @@ export default function TeamFriendsApp() {
                 />
                 Tenho conta ativa na Stationhead para dinâmicas surpresa
               </label>
+
+              {/* Voluntária do Mural de PC */}
+              <div className="rounded-2xl border border-pink-200 bg-white p-3.5 space-y-2.5">
+                <label className="flex items-center gap-3 text-xs font-semibold text-[#5B1032] leading-snug">
+                  <input
+                    type="checkbox"
+                    checked={profPcHelper}
+                    onChange={(e) => setProfPcHelper(e.target.checked)}
+                    className="h-5 w-5 accent-[#DB2777] shrink-0"
+                  />
+                  💻 Posso ajudar a rodar conta de alguém no meu PC/Notebook
+                </label>
+                {profPcHelper && (
+                  <input
+                    type="text"
+                    placeholder="Horários disponíveis (ex: 14h às 22h)"
+                    value={profPcHours}
+                    onChange={(e) => setProfPcHours(e.target.value)}
+                    className="w-full min-h-[42px] rounded-xl border border-pink-200 bg-pink-50/40 px-3 py-2 text-sm text-[#5B1032]"
+                  />
+                )}
+              </div>
 
               <button className="w-full min-h-[48px] rounded-2xl bg-[#5B1032] py-3 text-sm font-bold text-white active:scale-[0.99]">
                 Salvar alterações
@@ -1294,16 +1549,13 @@ export default function TeamFriendsApp() {
               )}
             </form>
 
-            {/* Vitrine de Cards Colecionáveis */}
+            {/* Binder de Photocards + Pacotinhos */}
             <CollectibleCardsSection
-              checkins={data.myCheckins}
-              daysComplete={data.meStats?.days_complete ?? 0}
-              streak={data.meStats?.streak ?? 0}
-              sininhos={data.meStats?.sininhos ?? 0}
-              accountsCount={data.member.accounts_count || 1}
-              hasStationhead={data.member.has_stationhead}
+              ownedCards={data.myCards ?? []}
+              packsAvailable={data.packsAvailable ?? 0}
               nickname={data.member.nickname}
               handleX={data.member.handle_x}
+              onCardOpened={loadDashboard}
             />
           </div>
         )}
@@ -1393,7 +1645,6 @@ export default function TeamFriendsApp() {
               </div>
             )}
 
-            {/* Apenas Diurna, Noturna ou Dinâmica */}
             <div className="grid grid-cols-3 gap-1.5 text-[11px] sm:text-xs font-bold">
               {(
                 [
@@ -1420,7 +1671,6 @@ export default function TeamFriendsApp() {
               ))}
             </div>
 
-            {/* Atalho rápido para a Noturna enviada na manhã seguinte */}
             {period === 'noturna' && data.yesterday >= CAMPAIGN_START && (
               <div className="rounded-2xl border border-pink-200 bg-pink-50/70 p-3 space-y-2">
                 <p className="text-[11px] font-semibold text-[#7A284B]">
