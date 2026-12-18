@@ -1,301 +1,815 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Lock, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  Lock,
+  PackageOpen,
+  RotateCw,
+  Scissors,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import {
+  CardRarity,
+  PHOTOCARDS_CATALOG,
+  PhotocardDef,
+  RARITY_CONFIG,
+  rollWeightedPhotocard,
+} from '@/lib/photocardsCatalog';
 
-export type CardCheckinItem = {
+type CheckinLite = {
+  id: string;
   checkin_date: string;
   period: 'diurna' | 'noturna' | 'dinamica';
-  accounts_used: number;
 };
 
-export type CollectibleCard = {
-  id: string;
-  code: string;
-  title: string;
-  subtitle: string;
-  rarity: 'Comum' | 'Raro' | 'Épico' | 'Lendário';
-  emoji: string;
-  gradient: string;
-  requirement: string;
-  unlocked: boolean;
-  progressText: string;
-};
-
-type CardsInput = {
-  checkins: CardCheckinItem[];
+export type CollectibleCardsProps = {
+  checkins: CheckinLite[];
   daysComplete: number;
   streak: number;
   sininhos: number;
   accountsCount: number;
   hasStationhead: boolean;
-};
-
-export function computeCollectibleCards(input: CardsInput): CollectibleCard[] {
-  const totalCheckins = input.checkins.length;
-  const maxAccounts = Math.max(
-    input.accountsCount || 1,
-    ...input.checkins.map((c) => c.accounts_used || 1)
-  );
-
-  return [
-    {
-      id: 'first-checkin',
-      code: '#01',
-      title: 'Primeiro Play',
-      subtitle: 'FRI(END)S Debut',
-      rarity: 'Comum',
-      emoji: '🩷',
-      gradient: 'from-[#F472B6] via-[#EC4899] to-[#BE185D]',
-      requirement: 'Envie seu 1º check-in no site',
-      unlocked: totalCheckins >= 1,
-      progressText: `${Math.min(1, totalCheckins)}/1 check-in`,
-    },
-    {
-      id: 'day-complete',
-      code: '#02',
-      title: 'Sol & Lua',
-      subtitle: 'Dia 100% Completo',
-      rarity: 'Comum',
-      emoji: '☀️',
-      gradient: 'from-[#FB7185] via-[#DB2777] to-[#881347]',
-      requirement: 'Complete 1 dia inteiro (Diurna + Noturna)',
-      unlocked: input.daysComplete >= 1,
-      progressText: `${Math.min(1, input.daysComplete)}/1 dia`,
-    },
-    {
-      id: 'stationhead',
-      code: '#03',
-      title: 'Sinal Ligado',
-      subtitle: 'Tropa da Stationhead',
-      rarity: 'Comum',
-      emoji: '🎧',
-      gradient: 'from-[#C084FC] via-[#A855F7] to-[#7E22CE]',
-      requirement: 'Ative a opção Stationhead no seu Perfil',
-      unlocked: input.hasStationhead,
-      progressText: input.hasStationhead ? 'Ativado' : 'Marque no Perfil',
-    },
-    {
-      id: 'dynamic-bell',
-      code: '#04',
-      title: 'Alarme Surpresa',
-      subtitle: 'Presença na Dinâmica',
-      rarity: 'Raro',
-      emoji: '🔔',
-      gradient: 'from-[#FBBF24] via-[#F59E0B] to-[#B45309]',
-      requirement: 'Participe de 1 Dinâmica Surpresa',
-      unlocked: input.sininhos >= 1,
-      progressText: `${Math.min(1, input.sininhos)}/1 sininho`,
-    },
-    {
-      id: 'multi-accounts',
-      code: '#05',
-      title: 'Exército Rosa',
-      subtitle: 'Modo Multi-Contas',
-      rarity: 'Raro',
-      emoji: '⚡',
-      gradient: 'from-[#FB7185] via-[#E11D48] to-[#881337]',
-      requirement: 'Rode playlists com 2 ou mais contas',
-      unlocked: maxAccounts >= 2,
-      progressText: `${maxAccounts}/2 contas`,
-    },
-    {
-      id: 'streak-3',
-      code: '#06',
-      title: 'Chama Acesa',
-      subtitle: 'Constância de Ouro',
-      rarity: 'Épico',
-      emoji: '🔥',
-      gradient: 'from-[#F97316] via-[#EA580C] to-[#9A3412]',
-      requirement: 'Alcance 3 dias seguidos de Streak',
-      unlocked: input.streak >= 3,
-      progressText: `${Math.min(3, input.streak)}/3 dias`,
-    },
-    {
-      id: 'marathon-5',
-      code: '#07',
-      title: 'Soulmate do Tae',
-      subtitle: 'Maratona FRI(END)S',
-      rarity: 'Épico',
-      emoji: '💌',
-      gradient: 'from-[#EC4899] via-[#BE185D] to-[#5B1032]',
-      requirement: 'Complete 5 dias inteiros no projeto',
-      unlocked: input.daysComplete >= 5,
-      progressText: `${Math.min(5, input.daysComplete)}/5 dias`,
-    },
-    {
-      id: 'legend-10',
-      code: '#08',
-      title: 'Lenda FRI(END)S',
-      subtitle: 'Edição Especial Dez/26',
-      rarity: 'Lendário',
-      emoji: '👑',
-      gradient: 'from-[#FDE047] via-[#EC4899] to-[#5B1032]',
-      requirement: 'Complete 10 dias inteiros no projeto',
-      unlocked: input.daysComplete >= 10,
-      progressText: `${Math.min(10, input.daysComplete)}/10 dias`,
-    },
-  ];
-}
-
-type Props = CardsInput & {
   nickname: string;
   handleX: string;
 };
 
-export function CollectibleCardsSection({
-  checkins,
-  daysComplete,
-  streak,
-  sininhos,
-  accountsCount,
-  hasStationhead,
-  nickname,
-  handleX,
-}: Props) {
-  const [selected, setSelected] = useState<CollectibleCard | null>(null);
+type OwnedMap = Record<string, number>;
 
-  const cards = useMemo(
-    () =>
-      computeCollectibleCards({
-        checkins,
-        daysComplete,
-        streak,
-        sininhos,
-        accountsCount,
-        hasStationhead,
-      }),
-    [checkins, daysComplete, streak, sininhos, accountsCount, hasStationhead]
-  );
+type LocalSaveState = {
+  owned: OwnedMap;
+  packsOpened: number;
+};
 
-  const unlockedCount = cards.filter((c) => c.unlocked).length;
+function getStorageKey(handleX: string) {
+  return `team_friends_binder_v1_${(handleX || 'anon').toLowerCase()}`;
+}
+
+export function computeCollectibleCards(input: {
+  checkins: CheckinLite[];
+  daysComplete: number;
+  streak: number;
+  sininhos: number;
+  accountsCount: number;
+  hasStationhead: boolean;
+  handleX?: string;
+}) {
+  let owned: OwnedMap = {};
+  if (typeof window !== 'undefined') {
+    try {
+      const keys = Object.keys(window.localStorage).filter((k) =>
+        k.startsWith('team_friends_binder_v1_')
+      );
+      const key = input.handleX ? getStorageKey(input.handleX) : keys[0];
+      if (key) {
+        const raw = window.localStorage.getItem(key);
+        if (raw) owned = (JSON.parse(raw) as LocalSaveState).owned ?? {};
+      }
+    } catch {
+      owned = {};
+    }
+  }
+  return PHOTOCARDS_CATALOG.map((card) => ({
+    ...card,
+    unlocked: Boolean(owned[card.id]),
+  }));
+}
+
+function HoloPhotocard({
+  card,
+  interactive = true,
+  size = 'md',
+  count,
+  isNew,
+}: {
+  card: PhotocardDef;
+  interactive?: boolean;
+  size?: 'sm' | 'md' | 'lg';
+  count?: number;
+  isNew?: boolean;
+}) {
+  const [imgError, setImgError] = useState(false);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, mx: 50, my: 50, active: false });
+  const cfg = RARITY_CONFIG[card.rarity];
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!interactive) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    const ry = (x - 0.5) * 26;
+    const rx = (0.5 - y) * 26;
+    setTilt({
+      rx,
+      ry,
+      mx: Math.round(x * 100),
+      my: Math.round(y * 100),
+      active: true,
+    });
+  }
+
+  function handlePointerLeave() {
+    setTilt({ rx: 0, ry: 0, mx: 50, my: 50, active: false });
+  }
+
+  const holoClass =
+    cfg.holoIntensity === 'prism'
+      ? 'holo-layer-prism'
+      : cfg.holoIntensity === 'gold'
+        ? 'holo-layer-gold'
+        : cfg.holoIntensity === 'medium'
+          ? 'holo-layer-medium'
+          : 'holo-layer-soft';
+
+  const padClass =
+    size === 'sm'
+      ? 'p-[3px] rounded-xl'
+      : size === 'lg'
+        ? 'p-[6px] rounded-[22px]'
+        : 'p-[4px] rounded-2xl';
+  const innerRadius =
+    size === 'sm'
+      ? 'rounded-[9px]'
+      : size === 'lg'
+        ? 'rounded-[17px]'
+        : 'rounded-[13px]';
+
+  const cardStyle = {
+    transform: interactive
+      ? `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active ? 1.03 : 1})`
+      : undefined,
+    boxShadow:
+      size !== 'sm'
+        ? `0 18px 40px -10px ${cfg.glowColor}, 0 0 0 1px rgba(255,255,255,0.25)`
+        : undefined,
+    '--mx': `${tilt.mx}%`,
+    '--my': `${tilt.my}%`,
+  } as React.CSSProperties;
 
   return (
-    <section className="space-y-3 pt-2 border-t border-pink-200/80">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#DB2777]">
-            <Sparkles className="w-3.5 h-3.5 shrink-0" /> Coleção Exclusiva
-          </p>
-          <h2 className="font-display text-lg font-extrabold text-[#5B1032]">
-            Meus Cards FRI(END)S
-          </h2>
-        </div>
-        <span className="shrink-0 rounded-full bg-pink-100 px-2.5 py-1 text-xs font-bold text-[#881347] tabular-nums">
-          {unlockedCount}/{cards.length}
-        </span>
-      </div>
+    <div
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      onPointerUp={handlePointerLeave}
+      style={cardStyle}
+      className={`relative aspect-[55/85] w-full select-none bg-gradient-to-br ${cfg.frameGradient} ${
+        card.rarity === 'R' ? 'rarity-r-border' : ''
+      } ${padClass} transition-transform duration-150 ease-out touch-none`}
+    >
+      <div className={`relative h-full w-full overflow-hidden bg-[#2A0919] ${innerRadius}`}>
+        {!imgError ? (
+          <img
+            src={card.image}
+            alt={`${card.name} (${card.era})`}
+            draggable={false}
+            onError={() => setImgError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#5B1032] to-[#2A0919] p-2 text-center text-pink-100">
+            <Sparkles className="h-5 w-5 text-pink-300 mb-1" />
+            <p className="text-[10px] font-extrabold leading-tight">{card.name}</p>
+            <p className="text-[9px] text-pink-200/75 mt-0.5">{card.id}.jpg</p>
+          </div>
+        )}
 
-      <div className="grid grid-cols-2 gap-2.5">
-        {cards.map((card) => (
-          <button
-            key={card.id}
-            type="button"
-            onClick={() => setSelected(card)}
-            className={`relative overflow-hidden rounded-2xl p-3 text-left transition active:scale-[0.98] ${
-              card.unlocked
-                ? `bg-gradient-to-br ${card.gradient} text-white shadow-md`
-                : 'border-2 border-dashed border-pink-200 bg-pink-50/60 text-[#881347]/70'
+        <div
+          className={`pointer-events-none absolute inset-0 ${holoClass} transition-opacity duration-200 ${
+            card.rarity === 'R' || card.rarity === 'S' || tilt.active ? 'opacity-90' : 'opacity-45'
+          }`}
+        />
+
+        <div className="pointer-events-none absolute inset-0 binder-sleeve-sheen" />
+
+        <div
+          className={`absolute top-1.5 left-1.5 flex items-center justify-center rounded-md font-display font-black shadow-md ring-1 ring-white/60 ${
+            cfg.badgeBg
+          } ${size === 'sm' ? 'h-5 w-5 text-[10px]' : size === 'lg' ? 'h-8 w-8 text-base' : 'h-6 w-6 text-xs'}`}
+        >
+          {cfg.shortLabel}
+        </div>
+
+        {isNew && (
+          <span className="absolute top-1.5 right-1.5 rounded-full bg-[#DB2777] px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow">
+            NOVO!
+          </span>
+        )}
+        {!isNew && count && count > 1 && (
+          <span className="absolute top-1.5 right-1.5 rounded-full bg-[#5B1032]/90 px-1.5 py-0.5 text-[9px] font-bold text-pink-100 tabular-nums shadow">
+            ×{count}
+          </span>
+        )}
+
+        {size !== 'sm' && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2.5 pb-2.5 pt-7 text-left">
+            <p className="text-[9px] font-bold uppercase tracking-widest text-pink-200/90">
+              #{String(card.number).padStart(2, '0')} • {card.era}
+            </p>
+            <p className="truncate font-display text-sm font-extrabold text-white leading-tight">
+              {card.name}
+            </p>
+            <p className="truncate text-[10px] text-white/80">{card.edition}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PackOpeningModal({
+  open,
+  onClose,
+  onPullCard,
+  remainingPacks,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onPullCard: () => Promise<{ card: PhotocardDef; isNew: boolean }>;
+  remainingPacks: number;
+}) {
+  const [stage, setStage] = useState<'sealed' | 'burst' | 'reveal'>('sealed');
+  const [tearProgress, setTearProgress] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [pulled, setPulled] = useState<{ card: PhotocardDef; isNew: boolean } | null>(null);
+  const [flipped, setFlipped] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const tearStripRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setStage('sealed');
+      setTearProgress(0);
+      setDragging(false);
+      setPulled(null);
+      setFlipped(false);
+      setBusy(false);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  function handleOpenNext() {
+    if (remainingPacks <= 0) return;
+    setStage('sealed');
+    setTearProgress(0);
+    setDragging(false);
+    setPulled(null);
+    setFlipped(false);
+    setBusy(false);
+  }
+
+  async function completeTear() {
+    if (busy || stage !== 'sealed') return;
+    setBusy(true);
+    setTearProgress(1);
+    setDragging(false);
+
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      navigator.vibrate?.([25, 35, 65]);
+    }
+
+    const result = await onPullCard();
+    setPulled(result);
+    setStage('burst');
+
+    setTimeout(() => {
+      setStage('reveal');
+      setTimeout(() => setFlipped(true), 240);
+    }, 520);
+  }
+
+  function updateTearFromClientX(clientX: number) {
+    const el = tearStripRef.current;
+    if (!el || stage !== 'sealed') return;
+    const rect = el.getBoundingClientRect();
+    const raw = (clientX - rect.left) / rect.width;
+    const clamped = Math.max(0, Math.min(1, raw));
+    setTearProgress((prev) => {
+      const next = Math.max(prev, clamped);
+      if (next >= 0.76) {
+        void completeTear();
+      }
+      return next;
+    });
+  }
+
+  function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (stage !== 'sealed') return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+    updateTearFromClientX(e.clientX);
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!dragging || stage !== 'sealed') return;
+    updateTearFromClientX(e.clientX);
+  }
+
+  function handlePointerUp() {
+    if (stage !== 'sealed') return;
+    setDragging(false);
+    if (tearProgress < 0.76) {
+      setTearProgress(0);
+    }
+  }
+
+  const rarityGlow = pulled ? RARITY_CONFIG[pulled.card.rarity].glowColor : 'rgba(219,39,119,0.6)';
+
+  return (
+    <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center bg-[#230613]/92 p-4 backdrop-blur-md">
+      <button
+        type="button"
+        onClick={onClose}
+        className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-pink-100 active:scale-95"
+      >
+        <X className="h-5 w-5" />
+      </button>
+
+      {(stage === 'sealed' || stage === 'burst') && (
+        <div className="flex flex-col items-center gap-5 w-full max-w-[290px]">
+          <div className="text-center space-y-1">
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-pink-300">
+              TEAM FRI(END)S • PACK V
+            </p>
+            <h3 className="font-display text-xl font-extrabold text-white">
+              {stage === 'burst' ? 'Abrindo...' : 'Passe o dedo para rasgar ✂️'}
+            </h3>
+          </div>
+
+          <div
+            className={`relative w-[240px] select-none ${
+              stage === 'sealed' && !dragging ? 'animate-pack-float' : ''
             }`}
           >
-            <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
-              <span className="opacity-85">{card.code}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[9px] uppercase tracking-wide ${
-                  card.unlocked ? 'bg-white/20 text-white' : 'bg-pink-100 text-[#9D174D]'
-                }`}
-              >
-                {card.rarity}
-              </span>
-            </div>
+            {stage === 'burst' && (
+              <div
+                className="pointer-events-none absolute -inset-12 z-30 rounded-full animate-burst-flash"
+                style={{
+                  background: `radial-gradient(circle, #ffffff 0%, ${rarityGlow} 42%, transparent 72%)`,
+                }}
+              />
+            )}
 
-            <div className="my-2.5 flex items-center justify-center">
-              <span
-                className={`flex h-11 w-11 items-center justify-center rounded-2xl text-2xl ${
-                  card.unlocked ? 'bg-white/20 backdrop-blur-sm' : 'bg-white/80 grayscale opacity-55'
-                }`}
-              >
-                {card.unlocked ? card.emoji : <Lock className="w-4 h-4 text-pink-400" />}
-              </span>
-            </div>
-
-            <p className="truncate font-display text-xs font-extrabold">{card.title}</p>
-            <p
-              className={`truncate text-[10px] mt-0.5 ${
-                card.unlocked ? 'text-white/85' : 'text-[#9D174D]/75'
-              }`}
-            >
-              {card.unlocked ? card.subtitle : card.progressText}
-            </p>
-          </button>
-        ))}
-      </div>
-
-      {selected && (
-        <div
-          onClick={() => setSelected(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#3B0720]/65 p-5 backdrop-blur-sm"
-        >
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-xs space-y-3">
             <div
-              className={`relative overflow-hidden rounded-[28px] p-5 shadow-2xl border-2 ${
-                selected.unlocked
-                  ? `bg-gradient-to-br ${selected.gradient} border-white/40 text-white`
-                  : 'bg-white border-pink-200 text-[#5B1032]'
-              }`}
+              style={{
+                transform:
+                  stage === 'burst'
+                    ? 'translateY(-64px) rotate(-18deg) scale(0.95)'
+                    : `translateY(${-tearProgress * 20}px) rotate(${-tearProgress * 10}deg)`,
+                opacity: stage === 'burst' ? 0 : 1,
+                transformOrigin: 'right bottom',
+              }}
+              className="relative z-20 h-12 w-full rounded-t-[18px] border border-pink-200/60 bg-gradient-to-r from-[#881347] via-[#DB2777] to-[#9D174D] shadow-lg transition-all duration-300"
             >
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="tracking-wider opacity-90">
-                  TEAM FRI(END)S • {selected.code}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelected(null)}
-                  aria-label="Fechar card"
-                  className="rounded-full bg-black/15 p-1"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              <div
+                className="h-3.5 w-full rounded-t-[18px] opacity-35"
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(90deg, #fff 0px, #fff 2px, transparent 2px, transparent 6px)',
+                }}
+              />
+              <p className="mt-1.5 text-center text-[9px] font-black uppercase tracking-[0.25em] text-pink-100/90">
+                ★ COLLECTIBLE PHOTOCARD ★
+              </p>
+            </div>
 
-              <div className="my-7 flex flex-col items-center text-center">
+            <div
+              ref={tearStripRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              className="relative z-30 -my-3 flex h-11 w-full cursor-grab items-center px-2 touch-none active:cursor-grabbing"
+            >
+              <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/25">
                 <div
-                  className={`flex h-20 w-20 items-center justify-center rounded-3xl text-4xl shadow-inner ${
-                    selected.unlocked ? 'bg-white/20 backdrop-blur-md' : 'bg-pink-50'
-                  }`}
-                >
-                  {selected.unlocked ? selected.emoji : <Lock className="w-8 h-8 text-pink-400" />}
-                </div>
-                <span
-                  className={`mt-3 rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-widest ${
-                    selected.unlocked ? 'bg-white/20' : 'bg-pink-100 text-[#881347]'
-                  }`}
-                >
-                  {selected.rarity}
-                </span>
-                <h3 className="mt-2 font-display text-2xl font-extrabold">{selected.title}</h3>
-                <p className="text-xs opacity-85 mt-0.5">{selected.subtitle}</p>
+                  className="h-full rounded-full bg-gradient-to-r from-pink-200 via-amber-200 to-white shadow-[0_0_16px_#fff]"
+                  style={{ width: `${Math.round(tearProgress * 100)}%` }}
+                />
               </div>
 
               <div
-                className={`rounded-2xl p-3 text-center text-xs ${
-                  selected.unlocked ? 'bg-black/20' : 'bg-pink-50 text-[#7A284B]'
+                style={{ left: `calc(${Math.round(tearProgress * 100)}% - 14px)` }}
+                className={`pointer-events-none absolute flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#881347] shadow-lg ${
+                  !dragging && tearProgress === 0 ? 'animate-swipe-hint' : ''
                 }`}
               >
-                {selected.unlocked ? (
-                  <>
-                    <p className="font-bold">✨ Desbloqueado por {nickname}</p>
-                    <p className="text-[11px] opacity-80">{handleX}</p>
-                  </>
-                ) : (
-                  <>
-                    <p className="font-bold">🔒 Como desbloquear:</p>
-                    <p className="mt-0.5">{selected.requirement}</p>
-                    <p className="mt-1 font-extrabold text-[#DB2777]">{selected.progressText}</p>
-                  </>
-                )}
+                <Scissors className="h-3.5 w-3.5" />
               </div>
             </div>
+
+            <div
+              className={`relative z-10 h-[310px] w-full overflow-hidden rounded-b-[20px] border border-pink-200/50 bg-gradient-to-br from-[#5B1032] via-[#9D174D] to-[#4A0825] p-5 text-center shadow-2xl transition-transform duration-300 ${
+                stage === 'burst' ? 'translate-y-4 scale-95 opacity-0' : ''
+              }`}
+            >
+              <div className="pointer-events-none absolute inset-0 pack-foil-shine" />
+
+              <div className="relative z-10 flex h-full flex-col items-center justify-between border border-pink-200/30 rounded-2xl p-4">
+                <span className="rounded-full bg-white/15 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-pink-100">
+                  V • Kim Taehyung
+                </span>
+
+                <div className="space-y-1.5">
+                  <p className="font-display text-3xl font-black tracking-tight text-white drop-shadow">
+                    FRI<span className="text-pink-300">(END)</span>S
+                  </p>
+                  <p className="text-[11px] font-semibold text-pink-100/85">
+                    Binder Oficial • {PHOTOCARDS_CATALOG.length} Cards
+                  </p>
+                  <div className="mt-2 flex items-center justify-center gap-1 text-[9px] font-black">
+                    <span className="rounded bg-slate-200 px-1.5 py-0.5 text-slate-900">B</span>
+                    <span className="rounded bg-indigo-500 px-1.5 py-0.5 text-white">A</span>
+                    <span className="rounded bg-amber-400 px-1.5 py-0.5 text-amber-950">S</span>
+                    <span className="rounded bg-gradient-to-r from-pink-400 via-amber-200 to-cyan-300 px-1.5 py-0.5 text-[#3B0720]">
+                      R
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[10px] font-medium text-pink-200/75">
+                  1 Photocard Aleatório
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {stage === 'sealed' && (
+            <button
+              type="button"
+              onClick={() => void completeTear()}
+              className="text-[11px] font-semibold text-pink-200/75 underline underline-offset-4"
+            >
+              Ou toque aqui para abrir direto
+            </button>
+          )}
+        </div>
+      )}
+
+      {stage === 'reveal' && pulled && (
+        <div className="flex w-full max-w-[280px] flex-col items-center gap-4">
+          <div className="text-center space-y-1">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-wider shadow ${
+                RARITY_CONFIG[pulled.card.rarity].badgeBg
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              {RARITY_CONFIG[pulled.card.rarity].label}
+            </span>
+            <p className="text-xs font-semibold text-pink-100/90">
+              {pulled.isNew ? '✨ Novo card adicionado ao seu binder!' : 'Card repetido (+1 na coleção)'}
+            </p>
+          </div>
+
+          <div
+            onClick={() => setFlipped(true)}
+            className="perspective-1000 w-[236px] cursor-pointer"
+          >
+            <div
+              className={`relative aspect-[55/85] w-full preserve-3d transition-transform duration-700 ${
+                flipped ? 'rotate-y-180' : ''
+              }`}
+            >
+              <div className="backface-hidden absolute inset-0 flex flex-col items-center justify-center rounded-[22px] border-2 border-pink-300/70 bg-gradient-to-br from-[#5B1032] via-[#881347] to-[#3B0720] p-6 text-center shadow-2xl">
+                <p className="font-display text-2xl font-black text-pink-100">
+                  FRI<span className="text-pink-300">(END)</span>S
+                </p>
+                <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.2em] text-pink-200/80">
+                  Toque para virar
+                </p>
+              </div>
+
+              <div className="backface-hidden rotate-y-180 absolute inset-0">
+                <HoloPhotocard
+                  card={pulled.card}
+                  size="lg"
+                  isNew={pulled.isNew}
+                  interactive
+                />
+              </div>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-pink-200/75 text-center">
+            Passe o dedo sobre o card para ver o brilho holográfico ✨
+          </p>
+
+          <div className="flex w-full flex-col gap-2">
+            {remainingPacks > 0 && (
+              <button
+                type="button"
+                onClick={handleOpenNext}
+                className="w-full min-h-[46px] rounded-2xl bg-[#DB2777] py-3 text-sm font-extrabold text-white shadow-lg active:scale-[0.98]"
+              >
+                Abrir próximo pacote ({remainingPacks}) ✨
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full min-h-[44px] rounded-2xl bg-white py-2.5 text-sm font-extrabold text-[#5B1032] shadow-lg active:scale-[0.98]"
+            >
+              {remainingPacks > 0 ? 'Guardar e voltar pro Binder' : 'Guardar no Binder 🩷'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function CollectibleCardsSection({
+  checkins,
+  daysComplete,
+  sininhos,
+  handleX,
+}: CollectibleCardsProps) {
+  const [owned, setOwned] = useState<OwnedMap>({});
+  const [packsOpened, setPacksOpened] = useState(0);
+  const [page, setPage] = useState(0);
+  const [rarityFilter, setRarityFilter] = useState<'ALL' | CardRarity>('ALL');
+  const [packModalOpen, setPackModalOpen] = useState(false);
+  const [inspectCard, setInspectCard] = useState<PhotocardDef | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const key = getStorageKey(handleX);
+
+    async function load() {
+      try {
+        const res = await fetch('/api/cards', { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          if (active && json && typeof json.owned === 'object') {
+            setOwned(json.owned);
+            setPacksOpened(Number(json.packsOpened) || 0);
+            window.localStorage.setItem(
+              key,
+              JSON.stringify({ owned: json.owned, packsOpened: Number(json.packsOpened) || 0 })
+            );
+            return;
+          }
+        }
+      } catch {
+        // fallback para localStorage
+      }
+
+      try {
+        const raw = window.localStorage.getItem(key);
+        if (raw && active) {
+          const parsed = JSON.parse(raw) as LocalSaveState;
+          setOwned(parsed.owned ?? {});
+          setPacksOpened(parsed.packsOpened ?? 0);
+        }
+      } catch {
+        // ignora erro de parse
+      }
+    }
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [handleX]);
+
+  const totalPacksEarned = 1 + checkins.length + daysComplete + sininhos;
+  const availablePacks = Math.max(0, totalPacksEarned - packsOpened);
+  const totalPages = Math.max(1, Math.ceil(PHOTOCARDS_CATALOG.length / 9));
+
+  const unlockedCount = useMemo(
+    () => PHOTOCARDS_CATALOG.filter((c) => Boolean(owned[c.id])).length,
+    [owned]
+  );
+
+  const visibleCards = useMemo(() => {
+    if (rarityFilter !== 'ALL') {
+      return PHOTOCARDS_CATALOG.filter((c) => c.rarity === rarityFilter);
+    }
+    const start = page * 9;
+    return PHOTOCARDS_CATALOG.slice(start, start + 9);
+  }, [page, rarityFilter]);
+
+  async function handlePullCard(): Promise<{ card: PhotocardDef; isNew: boolean }> {
+    const key = getStorageKey(handleX);
+
+    try {
+      const res = await fetch('/api/cards', { method: 'POST' });
+      if (res.ok) {
+        const json = await res.json();
+        const card = PHOTOCARDS_CATALOG.find((c) => c.id === json.cardId);
+        if (card) {
+          const nextOwned = (json.owned ?? { ...owned, [card.id]: (owned[card.id] || 0) + 1 }) as OwnedMap;
+          const nextOpened = typeof json.packsOpened === 'number' ? json.packsOpened : packsOpened + 1;
+          setOwned(nextOwned);
+          setPacksOpened(nextOpened);
+          window.localStorage.setItem(key, JSON.stringify({ owned: nextOwned, packsOpened: nextOpened }));
+          return { card, isNew: Boolean(json.isNew) };
+        }
+      }
+    } catch {
+      // fallback local
+    }
+
+    const ownedIds = Object.keys(owned).filter((id) => owned[id] > 0);
+    const card = rollWeightedPhotocard(ownedIds);
+    const isNew = !owned[card.id];
+    const nextOwned = { ...owned, [card.id]: (owned[card.id] || 0) + 1 };
+    const nextOpened = packsOpened + 1;
+
+    setOwned(nextOwned);
+    setPacksOpened(nextOpened);
+    try {
+      window.localStorage.setItem(key, JSON.stringify({ owned: nextOwned, packsOpened: nextOpened }));
+    } catch {
+      // ignora quota
+    }
+    return { card, isNew };
+  }
+
+  return (
+    <section className="space-y-3.5 border-t border-pink-200/80 pt-5">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-widest text-[#DB2777]">
+            <Layers className="h-3 w-3" /> Binder Digital • V
+          </p>
+          <h2 className="font-display text-xl font-extrabold text-[#5B1032]">
+            Minha Coleção
+          </h2>
+        </div>
+        <span className="rounded-full bg-pink-100 px-3 py-1 text-xs font-extrabold text-[#881347] tabular-nums">
+          {unlockedCount} / {PHOTOCARDS_CATALOG.length}
+        </span>
+      </div>
+
+      <div className="relative overflow-hidden rounded-2xl border border-pink-200 bg-gradient-to-r from-[#5B1032] via-[#881347] to-[#BE185D] p-3.5 text-white shadow-md">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-pink-200">
+              Pacotes disponíveis
+            </p>
+            <p className="font-display text-lg font-extrabold leading-tight tabular-nums">
+              {availablePacks} {availablePacks === 1 ? 'pacote para abrir' : 'pacotes para abrir'}
+            </p>
+            <p className="text-[10px] text-pink-100/80 mt-0.5">
+              Ganhe pacotes fazendo check-ins, dias completos e dinâmicas.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={availablePacks === 0}
+            onClick={() => setPackModalOpen(true)}
+            className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-black text-[#5B1032] shadow active:scale-95 transition disabled:opacity-45"
+          >
+            <PackageOpen className="h-4 w-4 text-[#DB2777]" />
+            Abrir
+          </button>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px] font-bold">
+        {(['ALL', 'B', 'A', 'S', 'R'] as const).map((key) => {
+          const active = rarityFilter === key;
+          const totalInGroup =
+            key === 'ALL'
+              ? PHOTOCARDS_CATALOG.length
+              : PHOTOCARDS_CATALOG.filter((c) => c.rarity === key).length;
+          const ownedInGroup =
+            key === 'ALL'
+              ? unlockedCount
+              : PHOTOCARDS_CATALOG.filter((c) => c.rarity === key && owned[c.id]).length;
+
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setRarityFilter(key)}
+              className={`shrink-0 rounded-full px-2.5 py-1 transition tabular-nums ${
+                active
+                  ? 'bg-[#5B1032] text-white shadow-sm'
+                  : 'border border-pink-200 bg-white text-[#881347]'
+              }`}
+            >
+              {key === 'ALL' ? 'Binder 3×3' : `${key} (${ownedInGroup}/${totalInGroup})`}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="rounded-[24px] border border-pink-200/90 bg-gradient-to-b from-pink-50/90 to-rose-50/70 p-2.5 shadow-inner">
+        <div className="grid grid-cols-3 gap-2">
+          {visibleCards.map((card) => {
+            const count = owned[card.id] || 0;
+            const unlocked = count > 0;
+
+            if (!unlocked) {
+              return (
+                <div
+                  key={card.id}
+                  className="relative flex aspect-[55/85] flex-col items-center justify-center rounded-xl border border-dashed border-pink-300/80 bg-white/65 p-1.5 text-center"
+                >
+                  <span
+                    className={`absolute top-1.5 left-1.5 flex h-4 w-4 items-center justify-center rounded text-[9px] font-black opacity-75 ${
+                      RARITY_CONFIG[card.rarity].badgeBg
+                    }`}
+                  >
+                    {card.rarity}
+                  </span>
+                  <Lock className="h-4 w-4 text-pink-300 mb-1" />
+                  <span className="text-[10px] font-bold text-[#9D174D]/45 tabular-nums">
+                    #{String(card.number).padStart(2, '0')}
+                  </span>
+                </div>
+              );
+            }
+
+            return (
+              <button
+                key={card.id}
+                type="button"
+                onClick={() => setInspectCard(card)}
+                className="text-left active:scale-[0.97] transition"
+              >
+                <HoloPhotocard card={card} size="sm" count={count} interactive={false} />
+              </button>
+            );
+          })}
+        </div>
+
+        {rarityFilter === 'ALL' && (
+          <div className="mt-3 flex items-center justify-between px-1">
+            <button
+              type="button"
+              disabled={page === 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-white px-2.5 py-1 text-[11px] font-bold text-[#881347] border border-pink-200 disabled:opacity-35"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" /> Ant.
+            </button>
+            <span className="text-[11px] font-extrabold text-[#5B1032] tabular-nums">
+              Página {page + 1} de {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= totalPages - 1}
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-white px-2.5 py-1 text-[11px] font-bold text-[#881347] border border-pink-200 disabled:opacity-35"
+            >
+              Próx. <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <PackOpeningModal
+        open={packModalOpen}
+        onClose={() => setPackModalOpen(false)}
+        onPullCard={handlePullCard}
+        remainingPacks={availablePacks}
+      />
+
+      {inspectCard && (
+        <div
+          onClick={() => setInspectCard(null)}
+          className="fixed inset-0 z-[80] flex flex-col items-center justify-center bg-[#230613]/90 p-5 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex w-full max-w-[280px] flex-col items-center gap-3.5"
+          >
+            <div className="flex w-full items-center justify-between text-pink-100">
+              <span
+                className={`rounded-full px-3 py-1 text-[11px] font-black uppercase ${
+                  RARITY_CONFIG[inspectCard.rarity].badgeBg
+                }`}
+              >
+                {RARITY_CONFIG[inspectCard.rarity].label}
+              </span>
+              <button
+                type="button"
+                onClick={() => setInspectCard(null)}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="w-[244px]">
+              <HoloPhotocard
+                card={inspectCard}
+                size="lg"
+                count={owned[inspectCard.id]}
+                interactive
+              />
+            </div>
+
+            <p className="inline-flex items-center gap-1.5 text-[11px] text-pink-200/80">
+              <RotateCw className="h-3.5 w-3.5" /> Arraste o dedo no card para inclinar o brilho
+            </p>
           </div>
         </div>
       )}

@@ -67,3 +67,166 @@
 .pb-sheet-safe {
   padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
 }
+
+/* === TEAM FRI(END)S: BOOSTER PACK & HOLO PHOTOCARDS === */
+.perspective-1000 {
+  perspective: 1100px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+.binder-sleeve-sheen {
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.06) 28%,
+    rgba(255, 255, 255, 0) 52%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+}
+
+.holo-layer-soft {
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.38) 0%,
+    rgba(255, 228, 240, 0.14) 35%,
+    transparent 65%
+  );
+  mix-blend-mode: overlay;
+}
+
+.holo-layer-medium {
+  background:
+    radial-gradient(
+      circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.52) 0%,
+      rgba(129, 140, 248, 0.25) 35%,
+      transparent 70%
+    ),
+    linear-gradient(
+      115deg,
+      transparent 20%,
+      rgba(56, 189, 248, 0.28) 42%,
+      rgba(232, 121, 249, 0.28) 56%,
+      transparent 76%
+    );
+  mix-blend-mode: color-dodge;
+}
+
+.holo-layer-gold {
+  background:
+    radial-gradient(
+      circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 251, 235, 0.65) 0%,
+      rgba(251, 191, 36, 0.32) 38%,
+      transparent 72%
+    ),
+    linear-gradient(
+      120deg,
+      transparent 15%,
+      rgba(254, 240, 138, 0.45) 45%,
+      rgba(245, 158, 11, 0.35) 55%,
+      transparent 82%
+    );
+  background-size: 180% 180%;
+  animation: holoDrift 4s ease-in-out infinite;
+  mix-blend-mode: color-dodge;
+}
+
+.holo-layer-prism {
+  background:
+    radial-gradient(
+      circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.78) 0%,
+      rgba(244, 114, 182, 0.32) 28%,
+      transparent 68%
+    ),
+    linear-gradient(
+      115deg,
+      transparent 12%,
+      rgba(244, 114, 182, 0.45) 30%,
+      rgba(251, 191, 36, 0.45) 44%,
+      rgba(52, 211, 153, 0.42) 56%,
+      rgba(56, 189, 248, 0.48) 68%,
+      rgba(192, 132, 252, 0.45) 80%,
+      transparent 92%
+    );
+  background-size: 220% 220%;
+  animation: holoPrismSweep 3.2s linear infinite;
+  mix-blend-mode: color-dodge;
+}
+
+.rarity-r-border {
+  background-size: 260% 260%;
+  animation: holoPrismSweep 3s ease infinite;
+}
+
+.pack-foil-shine {
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    rgba(255, 255, 255, 0.35) 48%,
+    rgba(255, 240, 246, 0.6) 50%,
+    rgba(255, 255, 255, 0.2) 54%,
+    transparent 75%
+  );
+  background-size: 220% 100%;
+  animation: packShimmer 3.2s ease-in-out infinite;
+}
+
+@keyframes holoDrift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes holoPrismSweep {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes packShimmer {
+  0% { background-position: 180% 0; }
+  100% { background-position: -80% 0; }
+}
+
+@keyframes packFloat {
+  0%, 100% { transform: translateY(0px) rotate(-0.8deg); }
+  50% { transform: translateY(-7px) rotate(0.8deg); }
+}
+
+.animate-pack-float {
+  animation: packFloat 3.4s ease-in-out infinite;
+}
+
+@keyframes handSwipeHint {
+  0% { transform: translateX(0px); opacity: 0.4; }
+  35% { opacity: 1; }
+  85% { transform: translateX(135px); opacity: 1; }
+  100% { transform: translateX(155px); opacity: 0; }
+}
+
+.animate-swipe-hint {
+  animation: handSwipeHint 1.9s ease-in-out infinite;
+}
+
+@keyframes cardBurstFlash {
+  0% { opacity: 0; transform: scale(0.7); }
+  35% { opacity: 1; transform: scale(1.18); }
+  100% { opacity: 0; transform: scale(1.55); }
+}
+
+.animate-burst-flash {
+  animation: cardBurstFlash 0.65s ease-out forwards;
+}
