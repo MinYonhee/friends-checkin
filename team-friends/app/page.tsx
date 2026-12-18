@@ -244,6 +244,15 @@ function formatDayMonth(dateStr: string) {
   return `${d}/${m}`;
 }
 
+function shiftIsoDate(isoDate: string, deltaDays: number) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + deltaDays);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
 function diffDaysYmd(fromYmd: string, toYmd: string) {
   const [fy, fm, fd] = fromYmd.split('-').map(Number);
   const [ty, tm, td] = toYmd.split('-').map(Number);
@@ -279,6 +288,7 @@ export default function TeamFriendsApp() {
   const [authBusy, setAuthBusy] = useState(false);
 
   const [modalDay, setModalDay] = useState<string | null>(null);
+  const [modalBaseDay, setModalBaseDay] = useState<string | null>(null);
   const [period, setPeriod] = useState<'diurna' | 'noturna' | 'dinamica'>('diurna');
   const [printsCount, setPrintsCount] = useState('1');
   const [accountsUsed, setAccountsUsed] = useState('1');
@@ -364,6 +374,7 @@ export default function TeamFriendsApp() {
 
   function openDayModal(dateStr: string, presetPeriod?: 'diurna' | 'noturna' | 'dinamica') {
     setModalDay(dateStr);
+    setModalBaseDay(dateStr);
     setPeriod(presetPeriod ?? 'diurna');
     setPrintsCount('1');
     setAccountsUsed(String(data?.member.accounts_count || 1));
@@ -374,6 +385,7 @@ export default function TeamFriendsApp() {
 
   function closeDayModal() {
     setModalDay(null);
+    setModalBaseDay(null);
     setModalError(null);
   }
 
@@ -861,6 +873,11 @@ export default function TeamFriendsApp() {
     return fam.captain_handle.toLowerCase() === data.member.handle_x.toLowerCase();
   };
 
+  const modalRefDay = modalBaseDay ?? modalDay;
+  const prevModalDay = modalRefDay ? shiftIsoDate(modalRefDay, -1) : null;
+  const canPickPrevModalDay = Boolean(prevModalDay && prevModalDay >= CAMPAIGN_START);
+  const isTodayModal = modalRefDay === data.today;
+
   return (
     <div className="min-h-dvh w-full pb-nav-safe px-3 pt-3 sm:pt-5 max-w-md mx-auto">
       {toast && (
@@ -962,7 +979,6 @@ export default function TeamFriendsApp() {
               </div>
             )}
 
-            {/* Status rápido do dia */}
             <div className="rounded-2xl border border-pink-200/80 bg-pink-50/50 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#881347]">
@@ -997,7 +1013,6 @@ export default function TeamFriendsApp() {
               </div>
             </div>
 
-            {/* Minutagem no Spotify (cálculo automático da diferença diária + acumulado) */}
             <div className="rounded-2xl border border-pink-200 bg-white p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#881347]">
@@ -1024,7 +1039,6 @@ export default function TeamFriendsApp() {
                 </p>
               )}
 
-              {/* Resumo: Geral acumulado + Ganho de ontem */}
               <div className="grid grid-cols-2 gap-2 rounded-xl bg-pink-50/75 p-2.5 text-[11px] tabular-nums">
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/75">
@@ -1053,7 +1067,6 @@ export default function TeamFriendsApp() {
                 </div>
               </div>
 
-              {/* Evolução diária dos últimos dias para acompanhar desempenho */}
               {dailyHistory.length > 0 && (
                 <div className="space-y-1.5 pt-0.5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#9D174D]/80">
@@ -1673,7 +1686,6 @@ export default function TeamFriendsApp() {
               </div>
             </div>
 
-            {/* Mural de PC / Notebook */}
             <div className="rounded-2xl border border-pink-200 bg-pink-50/65 p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#5B1032]">
@@ -1712,7 +1724,6 @@ export default function TeamFriendsApp() {
               )}
             </div>
 
-            {/* Filtro das 9 Famílias + Ferramentas de Ronda */}
             <div className="rounded-2xl border border-pink-200 bg-white p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-extrabold text-[#5B1032]">
@@ -2226,33 +2237,39 @@ export default function TeamFriendsApp() {
               ))}
             </div>
 
-            {period === 'noturna' && data.yesterday >= CAMPAIGN_START && (
+            {period === 'noturna' && modalRefDay && prevModalDay && (
               <div className="rounded-2xl border border-pink-200 bg-pink-50/70 p-3 space-y-2">
                 <p className="text-[11px] font-semibold text-[#7A284B]">
-                  A noturna rodou ontem à noite? Escolha para qual dia contar:
+                  A noturna rodou na noite anterior? Escolha para qual dia contar:
                 </p>
-                <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
+                <div
+                  className={`grid gap-1.5 text-xs font-bold ${
+                    canPickPrevModalDay ? 'grid-cols-2' : 'grid-cols-1'
+                  }`}
+                >
+                  {canPickPrevModalDay && (
+                    <button
+                      type="button"
+                      onClick={() => setModalDay(prevModalDay)}
+                      className={`min-h-[38px] rounded-xl border py-1.5 ${
+                        modalDay === prevModalDay
+                          ? 'border-[#5B1032] bg-[#5B1032] text-white'
+                          : 'border-pink-200 bg-white text-[#881347]'
+                      }`}
+                    >
+                      {isTodayModal ? 'Ontem' : 'Dia anterior'} ({formatDayMonth(prevModalDay)})
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setModalDay(data.yesterday)}
+                    onClick={() => setModalDay(modalRefDay)}
                     className={`min-h-[38px] rounded-xl border py-1.5 ${
-                      modalDay === data.yesterday
+                      modalDay === modalRefDay
                         ? 'border-[#5B1032] bg-[#5B1032] text-white'
                         : 'border-pink-200 bg-white text-[#881347]'
                     }`}
                   >
-                    Ontem ({formatDayMonth(data.yesterday)})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setModalDay(data.today)}
-                    className={`min-h-[38px] rounded-xl border py-1.5 ${
-                      modalDay === data.today
-                        ? 'border-[#5B1032] bg-[#5B1032] text-white'
-                        : 'border-pink-200 bg-white text-[#881347]'
-                    }`}
-                  >
-                    Hoje ({formatDayMonth(data.today)})
+                    {isTodayModal ? 'Hoje' : 'Dia selecionado'} ({formatDayMonth(modalRefDay)})
                   </button>
                 </div>
               </div>
