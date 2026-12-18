@@ -124,6 +124,21 @@ function HoloPhotocard({
           ? 'holo-layer-medium'
           : 'holo-layer-soft';
 
+  const holoOpacityClass =
+    card.rarity === 'B'
+      ? tilt.active
+        ? 'opacity-90'
+        : 'opacity-70'
+      : card.rarity === 'S'
+        ? tilt.active
+          ? 'opacity-65'
+          : 'opacity-40'
+        : card.rarity === 'R'
+          ? 'opacity-85'
+          : tilt.active
+            ? 'opacity-85'
+            : 'opacity-50';
+
   const padClass =
     size === 'sm'
       ? 'p-[3px] rounded-xl'
@@ -163,7 +178,7 @@ function HoloPhotocard({
         {!imgError ? (
           <img
             src={card.image}
-            alt={`${card.name} (${card.era})`}
+            alt={`Photocard #${String(card.number).padStart(2, '0')}`}
             draggable={false}
             onError={() => setImgError(true)}
             className="h-full w-full object-cover"
@@ -171,15 +186,13 @@ function HoloPhotocard({
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#5B1032] to-[#2A0919] p-2 text-center text-pink-100">
             <Sparkles className="h-5 w-5 text-pink-300 mb-1" />
-            <p className="text-[10px] font-extrabold leading-tight">{card.name}</p>
+            <p className="text-[10px] font-extrabold leading-tight">#{String(card.number).padStart(2, '0')}</p>
             <p className="text-[9px] text-pink-200/75 mt-0.5">{card.id}.jpg</p>
           </div>
         )}
 
         <div
-          className={`pointer-events-none absolute inset-0 ${holoClass} transition-opacity duration-200 ${
-            card.rarity === 'R' || card.rarity === 'S' || tilt.active ? 'opacity-90' : 'opacity-45'
-          }`}
+          className={`pointer-events-none absolute inset-0 ${holoClass} transition-opacity duration-200 ${holoOpacityClass}`}
         />
 
         <div className="pointer-events-none absolute inset-0 binder-sleeve-sheen" />
@@ -201,18 +214,6 @@ function HoloPhotocard({
           <span className="absolute top-1.5 right-1.5 rounded-full bg-[#5B1032]/90 px-1.5 py-0.5 text-[9px] font-bold text-pink-100 tabular-nums shadow">
             ×{count}
           </span>
-        )}
-
-        {size !== 'sm' && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2.5 pb-2.5 pt-7 text-left">
-            <p className="text-[9px] font-bold uppercase tracking-widest text-pink-200/90">
-              #{String(card.number).padStart(2, '0')} • {card.era}
-            </p>
-            <p className="truncate font-display text-sm font-extrabold text-white leading-tight">
-              {card.name}
-            </p>
-            <p className="truncate text-[10px] text-white/80">{card.edition}</p>
-          </div>
         )}
       </div>
     </div>
