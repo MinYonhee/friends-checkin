@@ -86,92 +86,179 @@
   transform: rotateY(180deg);
 }
 
-.binder-sleeve-sheen {
-  background: linear-gradient(
-    125deg,
-    rgba(255, 255, 255, 0.28) 0%,
-    rgba(255, 255, 255, 0.05) 28%,
-    rgba(255, 255, 255, 0) 52%,
-    rgba(255, 255, 255, 0.14) 100%
+/* === ACABAMENTOS HOLOGRÁFICOS (SÓ FORA DO BINDER — FOTO 100% LEGÍVEL) === */
+
+/* B — Básico: Laminado Perolado */
+.holo-foil-b {
+  background-image: linear-gradient(
+    118deg,
+    transparent 26%,
+    rgba(255, 255, 255, 0.26) 42%,
+    rgba(244, 182, 215, 0.18) 49%,
+    rgba(196, 224, 255, 0.18) 55%,
+    rgba(255, 255, 255, 0.22) 61%,
+    transparent 74%
   );
+  background-size: 260% 260%;
+  background-position: var(--holo-x, 50%) var(--holo-y, 50%);
+  mix-blend-mode: screen;
+  opacity: 0.48;
+  animation: holoGlide1 5s ease-in-out infinite;
 }
 
-.holo-layer-soft {
-  background:
-    radial-gradient(
-      circle at var(--mx, 50%) var(--my, 50%),
-      rgba(255, 255, 255, 0.58) 0%,
-      rgba(244, 114, 182, 0.22) 34%,
-      transparent 68%
+.holo-glare-b {
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.08) 26%,
+    transparent 56%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.55;
+}
+
+/* A — Avançado: Starlight Glitter */
+.holo-foil-a {
+  background-image:
+    radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.85) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 76% 62%, rgba(255, 255, 255, 0.8) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 48% 82%, rgba(186, 230, 253, 0.85) 0 1.1px, transparent 1.7px),
+    linear-gradient(
+      122deg,
+      transparent 24%,
+      rgba(56, 189, 248, 0.26) 40%,
+      rgba(167, 139, 250, 0.28) 50%,
+      rgba(244, 114, 182, 0.24) 60%,
+      transparent 76%
+    );
+  background-size: 28px 28px, 40px 40px, 54px 54px, 280% 280%;
+  background-position:
+    calc(var(--holo-x, 50%) * 0.25) calc(var(--holo-y, 50%) * 0.25),
+    calc(var(--holo-x, 50%) * -0.2) calc(var(--holo-y, 50%) * 0.2),
+    50% 50%,
+    var(--holo-x, 50%) var(--holo-y, 50%);
+  mix-blend-mode: screen;
+  opacity: 0.56;
+  animation: holoGlideA 4.6s ease-in-out infinite;
+}
+
+.holo-glare-a {
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(196, 181, 253, 0.14) 24%,
+    transparent 54%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.6;
+}
+
+/* S — Super: Champagne Gold Foil (feixe fino sem amarelar a foto) */
+.holo-foil-s {
+  background-image:
+    repeating-linear-gradient(
+      125deg,
+      transparent 0px,
+      transparent 5px,
+      rgba(255, 250, 235, 0.12) 6px,
+      transparent 7px
     ),
     linear-gradient(
-      120deg,
-      transparent 20%,
-      rgba(255, 255, 255, 0.3) 45%,
-      rgba(196, 181, 253, 0.26) 55%,
-      transparent 80%
+      116deg,
+      transparent 34%,
+      rgba(255, 252, 244, 0.42) 47%,
+      rgba(253, 224, 138, 0.22) 51%,
+      rgba(255, 241, 242, 0.22) 55%,
+      transparent 66%
     );
+  background-size: 100% 100%, 280% 280%;
+  background-position: 0 0, var(--holo-x, 50%) var(--holo-y, 50%);
   mix-blend-mode: screen;
+  opacity: 0.46;
+  animation: holoGlide2 4.8s ease-in-out infinite;
 }
 
-.holo-layer-medium {
-  background:
+.holo-glare-s {
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 253, 247, 0.38) 0%,
+    rgba(254, 240, 138, 0.08) 24%,
+    transparent 52%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.52;
+}
+
+/* R — Raro / Grail: Cracked Prism Rainbow (vivo sem lavar o rosto) */
+.holo-foil-r {
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      transparent 0px,
+      transparent 11px,
+      rgba(255, 255, 255, 0.11) 12px,
+      transparent 14px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0px,
+      transparent 13px,
+      rgba(255, 255, 255, 0.1) 14px,
+      transparent 16px
+    ),
+    linear-gradient(
+      115deg,
+      transparent 18%,
+      rgba(244, 114, 182, 0.32) 30%,
+      rgba(251, 191, 36, 0.28) 40%,
+      rgba(52, 211, 153, 0.28) 50%,
+      rgba(56, 189, 248, 0.32) 60%,
+      rgba(168, 85, 247, 0.32) 70%,
+      transparent 82%
+    );
+  background-size: 100% 100%, 100% 100%, 290% 290%;
+  background-position: 0 0, 0 0, var(--holo-x, 50%) var(--holo-y, 50%);
+  mix-blend-mode: screen;
+  opacity: 0.58;
+  animation: holoGlide3 3.8s ease-in-out infinite;
+}
+
+.holo-glare-r {
+  background-image:
+    radial-gradient(circle at 24% 32%, rgba(255, 255, 255, 0.9) 0 1.2px, transparent 2.1px),
+    radial-gradient(circle at 74% 24%, rgba(255, 255, 255, 0.9) 0 1.1px, transparent 2px),
+    radial-gradient(circle at 66% 74%, rgba(255, 255, 255, 0.9) 0 1.3px, transparent 2.2px),
     radial-gradient(
       circle at var(--mx, 50%) var(--my, 50%),
       rgba(255, 255, 255, 0.48) 0%,
-      rgba(129, 140, 248, 0.2) 36%,
-      transparent 72%
-    ),
-    linear-gradient(
-      115deg,
-      transparent 22%,
-      rgba(56, 189, 248, 0.22) 44%,
-      rgba(232, 121, 249, 0.22) 56%,
-      transparent 78%
+      rgba(244, 114, 182, 0.14) 24%,
+      rgba(56, 189, 248, 0.1) 38%,
+      transparent 58%
     );
+  background-size: 48px 48px, 64px 64px, 56px 56px, 100% 100%;
   mix-blend-mode: screen;
+  opacity: 0.68;
 }
 
-.holo-layer-gold {
-  background:
-    radial-gradient(
-      circle at var(--mx, 50%) var(--my, 50%),
-      rgba(255, 255, 255, 0.42) 0%,
-      rgba(253, 230, 138, 0.16) 42%,
-      transparent 74%
-    ),
-    linear-gradient(
-      120deg,
-      transparent 25%,
-      rgba(254, 240, 138, 0.24) 48%,
-      transparent 75%
-    );
-  background-size: 180% 180%;
-  animation: holoDrift 5s ease-in-out infinite;
-  mix-blend-mode: screen;
+/* Ao arrastar o dedo/mouse, trava 1:1 no movimento com realce controlado */
+.holo-foil-b.holo-interactive[data-active='true'] {
+  animation: none !important;
+  opacity: 0.68;
 }
 
-.holo-layer-prism {
-  background:
-    radial-gradient(
-      circle at var(--mx, 50%) var(--my, 50%),
-      rgba(255, 255, 255, 0.62) 0%,
-      rgba(244, 114, 182, 0.2) 30%,
-      transparent 70%
-    ),
-    linear-gradient(
-      115deg,
-      transparent 14%,
-      rgba(244, 114, 182, 0.28) 32%,
-      rgba(251, 191, 36, 0.26) 46%,
-      rgba(52, 211, 153, 0.24) 58%,
-      rgba(56, 189, 248, 0.28) 70%,
-      rgba(192, 132, 252, 0.26) 82%,
-      transparent 94%
-    );
-  background-size: 220% 220%;
-  animation: holoPrismSweep 3.8s linear infinite;
-  mix-blend-mode: screen;
+.holo-foil-a.holo-interactive[data-active='true'] {
+  animation: none !important;
+  opacity: 0.78;
+}
+
+.holo-foil-s.holo-interactive[data-active='true'] {
+  animation: none !important;
+  opacity: 0.64;
+}
+
+.holo-foil-r.holo-interactive[data-active='true'] {
+  animation: none !important;
+  opacity: 0.78;
 }
 
 .rarity-r-border {
@@ -192,9 +279,24 @@
   animation: packShimmer 3.2s ease-in-out infinite;
 }
 
-@keyframes holoDrift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+@keyframes holoGlide1 {
+  0%, 100% { background-position: 15% 20%; }
+  50% { background-position: 85% 80%; }
+}
+
+@keyframes holoGlide2 {
+  0%, 100% { background-position: 0 0, 15% 20%; }
+  50% { background-position: 0 0, 85% 80%; }
+}
+
+@keyframes holoGlide3 {
+  0%, 100% { background-position: 0 0, 0 0, 12% 18%; }
+  50% { background-position: 0 0, 0 0, 88% 82%; }
+}
+
+@keyframes holoGlideA {
+  0%, 100% { background-position: 0 0, 0 0, 50% 50%, 15% 20%; }
+  50% { background-position: 10px 10px, -8px 8px, 50% 50%, 85% 80%; }
 }
 
 @keyframes holoPrismSweep {

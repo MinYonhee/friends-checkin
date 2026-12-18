@@ -92,52 +92,40 @@ function HoloPhotocard({
   isNew?: boolean;
 }) {
   const [imgError, setImgError] = useState(false);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0, mx: 50, my: 50, active: false });
+  const [tilt, setTilt] = useState({
+    rx: 0,
+    ry: 0,
+    mx: 50,
+    my: 50,
+    holoX: 50,
+    holoY: 50,
+    active: false,
+  });
   const cfg = RARITY_CONFIG[card.rarity];
+  const showHolo = size !== 'sm';
+  const rarityKey = card.rarity.toLowerCase();
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (!interactive) return;
+    if (!interactive || !showHolo) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-    const ry = (x - 0.5) * 26;
-    const rx = (0.5 - y) * 26;
+    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const ry = (x - 0.5) * 28;
+    const rx = (0.5 - y) * 28;
     setTilt({
       rx,
       ry,
       mx: Math.round(x * 100),
       my: Math.round(y * 100),
+      holoX: Math.round(50 + (x - 0.5) * 95),
+      holoY: Math.round(50 + (y - 0.5) * 95),
       active: true,
     });
   }
 
   function handlePointerLeave() {
-    setTilt({ rx: 0, ry: 0, mx: 50, my: 50, active: false });
+    setTilt({ rx: 0, ry: 0, mx: 50, my: 50, holoX: 50, holoY: 50, active: false });
   }
-
-  const holoClass =
-    cfg.holoIntensity === 'prism'
-      ? 'holo-layer-prism'
-      : cfg.holoIntensity === 'gold'
-        ? 'holo-layer-gold'
-        : cfg.holoIntensity === 'medium'
-          ? 'holo-layer-medium'
-          : 'holo-layer-soft';
-
-  const holoOpacityClass =
-    card.rarity === 'B'
-      ? tilt.active
-        ? 'opacity-90'
-        : 'opacity-70'
-      : card.rarity === 'S'
-        ? tilt.active
-          ? 'opacity-65'
-          : 'opacity-40'
-        : card.rarity === 'R'
-          ? 'opacity-85'
-          : tilt.active
-            ? 'opacity-85'
-            : 'opacity-50';
 
   const padClass =
     size === 'sm'
@@ -153,15 +141,17 @@ function HoloPhotocard({
         : 'rounded-[13px]';
 
   const cardStyle = {
-    transform: interactive
-      ? `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active ? 1.03 : 1})`
-      : undefined,
-    boxShadow:
-      size !== 'sm'
-        ? `0 18px 40px -10px ${cfg.glowColor}, 0 0 0 1px rgba(255,255,255,0.25)`
+    transform:
+      interactive && showHolo
+        ? `perspective(950px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active ? 1.03 : 1})`
         : undefined,
+    boxShadow: showHolo
+      ? `0 20px 44px -12px ${cfg.glowColor}, 0 0 0 1px rgba(255,255,255,0.28)`
+      : undefined,
     '--mx': `${tilt.mx}%`,
     '--my': `${tilt.my}%`,
+    '--holo-x': `${tilt.holoX}%`,
+    '--holo-y': `${tilt.holoY}%`,
   } as React.CSSProperties;
 
   return (
@@ -171,8 +161,8 @@ function HoloPhotocard({
       onPointerUp={handlePointerLeave}
       style={cardStyle}
       className={`relative aspect-[55/85] w-full select-none bg-gradient-to-br ${cfg.frameGradient} ${
-        card.rarity === 'R' ? 'rarity-r-border' : ''
-      } ${padClass} transition-transform duration-150 ease-out touch-none`}
+        showHolo && card.rarity === 'R' ? 'rarity-r-border' : ''
+      } ${padClass} transition-transform duration-150 ease-out ${showHolo ? 'touch-none' : ''}`}
     >
       <div className={`relative h-full w-full overflow-hidden bg-[#2A0919] ${innerRadius}`}>
         {!imgError ? (
@@ -186,16 +176,25 @@ function HoloPhotocard({
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#5B1032] to-[#2A0919] p-2 text-center text-pink-100">
             <Sparkles className="h-5 w-5 text-pink-300 mb-1" />
-            <p className="text-[10px] font-extrabold leading-tight">#{String(card.number).padStart(2, '0')}</p>
+            <p className="text-[10px] font-extrabold leading-tight">
+              #{String(card.number).padStart(2, '0')}
+            </p>
             <p className="text-[9px] text-pink-200/75 mt-0.5">{card.id}.jpg</p>
           </div>
         )}
 
-        <div
-          className={`pointer-events-none absolute inset-0 ${holoClass} transition-opacity duration-200 ${holoOpacityClass}`}
-        />
-
-        <div className="pointer-events-none absolute inset-0 binder-sleeve-sheen" />
+        {showHolo && (
+          <>
+            <div
+              data-active={tilt.active ? 'true' : 'false'}
+              className={`pointer-events-none absolute inset-0 holo-interactive holo-foil-${rarityKey} transition-opacity duration-200`}
+            />
+            <div
+              data-active={tilt.active ? 'true' : 'false'}
+              className={`pointer-events-none absolute inset-0 holo-glare-${rarityKey} transition-opacity duration-200`}
+            />
+          </>
+        )}
 
         <div
           className={`absolute top-1.5 left-1.5 flex items-center justify-center rounded-md font-display font-black shadow-md ring-1 ring-white/60 ${
@@ -586,6 +585,8 @@ export function CollectibleCardsSection({
     [owned]
   );
 
+  const isCollectionComplete = unlockedCount >= PHOTOCARDS_CATALOG.length;
+
   const visibleCards = useMemo(() => {
     if (rarityFilter !== 'ALL') {
       return PHOTOCARDS_CATALOG.filter((c) => c.rarity === rarityFilter);
@@ -616,7 +617,7 @@ export function CollectibleCardsSection({
     }
 
     const ownedIds = Object.keys(owned).filter((id) => owned[id] > 0);
-    const card = rollWeightedPhotocard(ownedIds);
+    const card = rollWeightedPhotocard(ownedIds) ?? PHOTOCARDS_CATALOG[0];
     const isNew = !owned[card.id];
     const nextOwned = { ...owned, [card.id]: (owned[card.id] || 0) + 1 };
     const nextOpened = packsOpened + 1;
@@ -657,17 +658,19 @@ export function CollectibleCardsSection({
               {availablePacks} {availablePacks === 1 ? 'pacote para abrir' : 'pacotes para abrir'}
             </p>
             <p className="text-[10px] text-pink-100/80 mt-0.5">
-              Ganhe pacotes fazendo check-ins, dias completos e dinâmicas.
+              {isCollectionComplete
+                ? 'Coleção completa! Seus pacotes extras ficam guardados pro próximo lote ✨'
+                : 'Ganhe pacotes fazendo check-ins, dias completos e dinâmicas.'}
             </p>
           </div>
           <button
             type="button"
-            disabled={availablePacks === 0}
+            disabled={availablePacks === 0 || isCollectionComplete}
             onClick={() => setPackModalOpen(true)}
             className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-black text-[#5B1032] shadow active:scale-95 transition disabled:opacity-45"
           >
             <PackageOpen className="h-4 w-4 text-[#DB2777]" />
-            Abrir
+            {isCollectionComplete ? 'Completo' : 'Abrir'}
           </button>
         </div>
       </div>
@@ -770,7 +773,7 @@ export function CollectibleCardsSection({
         open={packModalOpen}
         onClose={() => setPackModalOpen(false)}
         onPullCard={handlePullCard}
-        remainingPacks={availablePacks}
+        remainingPacks={isCollectionComplete ? 0 : availablePacks}
       />
 
       {inspectCard && (
